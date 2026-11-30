@@ -97,6 +97,7 @@ export default function ProjectLedgerPage({
   const [fieldEditor, setFieldEditor] = useState<ProjectField[] | null>(null);
   const [sortDescending, setSortDescending] = useState(false);
   const [toast, setToast] = useState("");
+  const [busy, setBusy] = useState(false);
   const dragIndex = useRef<number | null>(null);
   const [columnSettings, setColumnSettings] = useState<LedgerColumnSetting[]>(
     () => loadColumnSettings(),
@@ -163,10 +164,12 @@ export default function ProjectLedgerPage({
     setToast("列の表示・並びを保存しました");
   }, [columnEditor]);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (): Promise<ProjectSummary[]> => {
     const ledger = await window.sekisan.getProjectLedger();
-    setProjects(pinnedOnTop(ledger.projects));
+    const nextProjects = pinnedOnTop(ledger.projects);
+    setProjects(nextProjects);
     setFields(ledger.fields);
+    return nextProjects;
   }, []);
 
   useEffect(() => {
@@ -177,6 +180,49 @@ export default function ProjectLedgerPage({
     () => projects.find((project) => project.id === selectedId) ?? null,
     [projects, selectedId],
   );
+
+  const exportOne = useCallback(async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const result = await window.sekisan.exportProjectFile(selected.id);
+      setToast(result.message);
+    } catch (error) {
+      setToast(`書き出せませんでした：${String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [selected]);
+
+  const importOne = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await window.sekisan.importProjectFile();
+      setToast(result.message);
+      await reload();
+    } catch (error) {
+      setToast(`読み込めませんでした：${String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [reload]);
+
+  const deleteOne = useCallback(async () => {
+    if (!selected) return;
+    const projectId = selected.id;
+    setBusy(true);
+    try {
+      const result = await window.sekisan.deleteProject(projectId);
+      setToast(result.message);
+      const nextProjects = await reload();
+      if (!nextProjects.some((project) => project.id === projectId))
+        setSelectedId(null);
+    } catch (error) {
+      setToast(`消せませんでした：${String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [reload, selected]);
 
   const persistOrder = useCallback(async (ordered: ProjectSummary[]) => {
     setProjects(ordered);
@@ -400,6 +446,30 @@ export default function ProjectLedgerPage({
           }
         >
           🗔 工事を開く
+        </button>
+        <button
+          type="button"
+          title="選んだ工事を1つのファイルに掃き出します（パソコン間のデータ移動）"
+          disabled={!selected || busy}
+          onClick={() => void exportOne()}
+        >
+          📤 この工事を掃き出す
+        </button>
+        <button
+          type="button"
+          title="掃き出したファイルを読み込み、新しい工事として足します（同じ管理番号があれば置き換えるか選べます）"
+          disabled={busy}
+          onClick={() => void importOne()}
+        >
+          📥 物件を読み込む
+        </button>
+        <button
+          type="button"
+          title="選んだ工事を消します（確認画面が出ます。消した工事は元に戻せません）"
+          disabled={!selected || busy}
+          onClick={() => void deleteOne()}
+        >
+          🗑 この工事を消す
         </button>
         <button type="button" onClick={() => setMarkNameEditor([...markNames])}>
           🏷 チェックの名前
