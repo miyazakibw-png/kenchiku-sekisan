@@ -1128,4 +1128,5 @@ CREATE TABLE project_formwork_runs (
 ALTER TABLE m_subjects ADD COLUMN detail_first INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE project_masters ADD COLUMN detail_first INTEGER NOT NULL DEFAULT 0;
 `,
+  `ALTER TABLE project_estimate_rows ADD COLUMN ceiling_height_formula TEXT NOT NULL DEFAULT '';`,
 ];

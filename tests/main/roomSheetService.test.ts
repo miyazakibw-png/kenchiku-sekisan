@@ -59,6 +59,7 @@ function roomRow(
     formwork: "",
     part3,
     ceilingHeight,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType: "room",
@@ -92,9 +93,29 @@ describe("部屋計算書（上段）", () => {
     const project = createProject(db, "連動テスト");
     const [row] = saveEstimateRows(db, {
       projectId: project.id,
-      rows: [roomRow("事務室", 2.5)],
+      rows: [
+        {
+          ...roomRow("事務室", 2.5),
+          ceilingHeightFormula: "2.4+0.1",
+        },
+      ],
     });
     const sheet = getRoomSheet(db, row.id);
+
+    saveRoomSheet(db, {
+      id: sheet.id,
+      shapeJson:
+        '{"edges":[{"id":"a","direction":"E","length":3,"kind":"wall"}]}',
+      fittingsJson: "[]",
+      ceilingJson: "[]",
+      lowerJson: "[]",
+      ceilingHeight: 2.5,
+      note: "",
+    });
+
+    expect(listEstimateRows(db, project.id)[0].ceilingHeightFormula).toBe(
+      "2.4+0.1",
+    );
 
     saveRoomSheet(db, {
       id: sheet.id,
@@ -108,6 +129,7 @@ describe("部屋計算書（上段）", () => {
     });
 
     expect(listEstimateRows(db, project.id)[0].ceilingHeight).toBe(3.05);
+    expect(listEstimateRows(db, project.id)[0].ceilingHeightFormula).toBe("");
     expect(getRoomSheet(db, row.id).shapeJson).toContain('"direction":"E"');
   });
 

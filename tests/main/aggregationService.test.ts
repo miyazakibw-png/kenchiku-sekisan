@@ -71,6 +71,7 @@ function roomRow(part3: string, multiplier: number): EstimateRowDraft {
     formwork: "",
     part3,
     ceilingHeight: 2.5,
+    ceilingHeightFormula: "",
     multiplier,
     note: "",
     calcType: "room",

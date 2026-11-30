@@ -138,8 +138,19 @@ export function saveRoomSheet(
       .returning()
       .get();
 
+    const estimateRow = tx
+      .select({ ceilingHeight: projectEstimateRows.ceilingHeight })
+      .from(projectEstimateRows)
+      .where(eq(projectEstimateRows.id, row.estimateRowId))
+      .get();
     tx.update(projectEstimateRows)
-      .set({ ceilingHeight: request.ceilingHeight })
+      .set({
+        ceilingHeight: request.ceilingHeight,
+        ...(estimateRow !== undefined &&
+        estimateRow.ceilingHeight !== request.ceilingHeight
+          ? { ceilingHeightFormula: "" }
+          : {}),
+      })
       .where(eq(projectEstimateRows.id, row.estimateRowId))
       .run();
 

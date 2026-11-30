@@ -304,6 +304,8 @@ export interface EstimateRow {
   /** 部位Ⅲ（部屋名） */
   part3: string;
   ceilingHeight: number | null;
+  /** 天井高さの計算式。空なら数字を直接入れた */
+  ceilingHeightFormula: string;
   multiplier: number;
   note: string;
   calcType: CalcType;

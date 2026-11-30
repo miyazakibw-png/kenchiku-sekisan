@@ -57,6 +57,7 @@ function row(
     formwork: "",
     part3,
     ceilingHeight,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType,

@@ -87,6 +87,7 @@ function roomRow(part3: string): EstimateRowDraft {
     formwork: "打放型枠",
     part3,
     ceilingHeight: 2.5,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType: "room",

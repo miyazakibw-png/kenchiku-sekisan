@@ -22,7 +22,6 @@ import {
   moveRow,
   overwriteRowsInto,
   parseMultiplier,
-  parseNumber,
   removeRow,
   resolveInherited,
   subtotalRow,
@@ -36,6 +35,7 @@ import FrameSheetPage from "./FrameSheetPage";
 import OtherProjectPartsPicker from "./OtherProjectPartsPicker";
 import GeneralSheetPage from "./GeneralSheetPage";
 import PitSheetPage from "./PitSheetPage";
+import { parseSize } from "../fittings/fittingRows";
 import "./EstimatePartsPage.css";
 import { displayedValue } from "../../../../core/room/calcSheet";
 import { toHalfWidthName } from "../../../../core/text/halfWidth";
@@ -465,6 +465,46 @@ export default function EstimatePartsPage({
     );
   };
 
+  const ceilingHeightCell = (
+    index: number,
+    value: number | null,
+    formula: string,
+  ): JSX.Element => {
+    const rowId = rows[index]?.id ?? null;
+    return (
+      <input
+        className="num"
+        title={formula === "" ? undefined : `計算式：${formula}`}
+        defaultValue={formatNumber(value, 2)}
+        key={`${index}-${formula}-${formatNumber(value, 2)}`}
+        onFocus={(e) => {
+          if (formula !== "") e.target.value = formula;
+        }}
+        onBlur={(e) => {
+          const parsed = parseSize(e.target.value);
+          if (parsed.error) {
+            setMessage(parsed.error);
+            e.target.value = formula === "" ? formatNumber(value, 2) : formula;
+            return;
+          }
+          e.target.value = formatNumber(parsed.value, 2);
+          const current = rowsRef.current;
+          const at =
+            rowId === null
+              ? index
+              : current.findIndex((row) => row.id === rowId);
+          if (at < 0) return;
+          editRows(
+            updateRow(current, at, {
+              ceilingHeight: parsed.value,
+              ceilingHeightFormula: parsed.formula,
+            }),
+          );
+        }}
+      />
+    );
+  };
+
   /** 計算書に出す部屋名。部位Ⅱは空欄なら上の行から引き継いだ内容を使う */
   const openedPart2 =
     openedSheet !== null && rows[openedSheet]
@@ -487,9 +527,15 @@ export default function EstimatePartsPage({
         jumpDetail={activeJumpDetail}
         onWorkHeightChange={(height) => {
           if (openedSheet === null) return;
+          const current = rowsRef.current;
+          const row = current[openedSheet];
+          if (!row) return;
           editRows(
-            updateRow(rowsRef.current, openedSheet, {
+            updateRow(current, openedSheet, {
               ceilingHeight: height,
+              ...(height !== row.ceilingHeight
+                ? { ceilingHeightFormula: "" }
+                : {}),
             }),
           );
         }}
@@ -523,9 +569,15 @@ export default function EstimatePartsPage({
         jumpDetail={activeJumpDetail}
         onCeilingHeightChange={(height) => {
           if (openedSheet === null) return;
+          const current = rowsRef.current;
+          const row = current[openedSheet];
+          if (!row) return;
           editRows(
-            updateRow(rowsRef.current, openedSheet, {
+            updateRow(current, openedSheet, {
               ceilingHeight: height,
+              ...(height !== row.ceilingHeight
+                ? { ceilingHeightFormula: "" }
+                : {}),
             }),
           );
         }}
@@ -573,9 +625,15 @@ export default function EstimatePartsPage({
         jumpDetail={activeJumpDetail}
         onCeilingHeightChange={(height) => {
           if (openedSheet === null) return;
+          const current = rowsRef.current;
+          const row = current[openedSheet];
+          if (!row) return;
           editRows(
-            updateRow(rowsRef.current, openedSheet, {
+            updateRow(current, openedSheet, {
               ceilingHeight: height,
+              ...(height !== row.ceilingHeight
+                ? { ceilingHeightFormula: "" }
+                : {}),
             }),
           );
         }}
@@ -1001,14 +1059,10 @@ export default function EstimatePartsPage({
                 <td>
                   {isSubtotal
                     ? ""
-                    : numberCell(
+                    : ceilingHeightCell(
                         index,
                         row.ceilingHeight,
-                        2,
-                        parseNumber,
-                        (value) => ({
-                          ceilingHeight: value,
-                        }),
+                        row.ceilingHeightFormula,
                       )}
                 </td>
                 <td>

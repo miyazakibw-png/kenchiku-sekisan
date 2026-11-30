@@ -327,6 +327,7 @@ export const projectEstimateRows = sqliteTable("project_estimate_rows", {
   /** 部位Ⅲ（部屋名）。記号を含め自由入力 */
   part3: text("part3").notNull().default(""),
   ceilingHeight: real("ceiling_height"),
+  ceilingHeightFormula: text("ceiling_height_formula").notNull().default(""),
   multiplier: real("multiplier").notNull().default(1),
   note: text("note").notNull().default(""),
   /** room:部屋別計算書 frame:軸組計算書 general:汎用計算書 */

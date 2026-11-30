@@ -43,6 +43,7 @@ function row(part3: string, calcType: string): EstimateRowDraft {
     formwork: "",
     part3,
     ceilingHeight: null,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType,

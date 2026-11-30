@@ -14,7 +14,10 @@ import {
   nextManagementNo,
 } from "../../src/main/services/projectService";
 import { listProjectSubjects } from "../../src/main/services/projectMasterService";
-import { saveEstimateRows } from "../../src/main/services/estimateRowService";
+import {
+  listEstimateRows,
+  saveEstimateRows,
+} from "../../src/main/services/estimateRowService";
 import {
   getRoomSheet,
   saveRoomSheet,
@@ -95,6 +98,7 @@ function roomRow(part3: string): EstimateRowDraft {
     formwork: "",
     part3,
     ceilingHeight: 2.5,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType: "room",
@@ -114,7 +118,12 @@ describe("1物件だけの掃き出しと読み込み", () => {
     projectId = createProject(from.db, "掃き出しテスト").id;
     const rows = saveEstimateRows(from.db, {
       projectId,
-      rows: [roomRow("事務室")],
+      rows: [
+        {
+          ...roomRow("事務室"),
+          ceilingHeightFormula: "2.4+0.1",
+        },
+      ],
     });
     const sheet = getRoomSheet(from.db, rows[0].id);
     saveRoomSheet(from.db, {
@@ -142,6 +151,10 @@ describe("1物件だけの掃き出しと読み込み", () => {
       nextManagementNo(to.db),
     );
     expect(result.replaced).toBe(false);
+    expect(listEstimateRows(to.db, result.projectId)[0]).toMatchObject({
+      ceilingHeight: 2.5,
+      ceilingHeightFormula: "2.4+0.1",
+    });
 
     const ledger = listProjectLedger(to.db);
     expect(ledger.projects).toHaveLength(1);
@@ -153,11 +166,11 @@ describe("1物件だけの掃き出しと読み込み", () => {
     expect(view.items[0].quantity).toBe(12);
   });
 
-  it("detail_first列のない旧形式ファイルは0で読み込む", () => {
+  it("detail_first列と天井高さの式列がない旧形式ファイルは既定値で読み込む", () => {
     const legacyPath = join(dir, "legacy.sekisan");
     const legacy = new Database(legacyPath);
-    migrations.slice(0, -1).forEach((sql) => legacy.exec(sql));
-    legacy.pragma(`user_version = ${migrations.length - 1}`);
+    migrations.slice(0, -2).forEach((sql) => legacy.exec(sql));
+    legacy.pragma(`user_version = ${migrations.length - 2}`);
     const legacyProjectId = Number(
       legacy
         .prepare("INSERT INTO projects (management_no, name) VALUES (?, ?)")
@@ -168,6 +181,11 @@ describe("1物件だけの掃き出しと読み込み", () => {
         "INSERT INTO project_masters (project_id, kind, number, name, aggregate_order) VALUES (?, ?, ?, ?, ?)",
       )
       .run(legacyProjectId, "subjects", 12, "旧形式科目", 2);
+    legacy
+      .prepare(
+        "INSERT INTO project_estimate_rows (project_id, part3, ceiling_height) VALUES (?, ?, ?)",
+      )
+      .run(legacyProjectId, "旧形式の部屋", 2.5);
     const masterColumns = legacy
       .prepare("PRAGMA table_info(project_masters)")
       .all() as { name: string }[];
@@ -185,6 +203,10 @@ describe("1物件だけの掃き出しと読み込み", () => {
         (subject) => subject.id === 12,
       )?.detailFirst,
     ).toBe(0);
+    expect(listEstimateRows(from.db, imported.projectId)[0]).toMatchObject({
+      ceilingHeight: 2.5,
+      ceilingHeightFormula: "",
+    });
   });
 
   it("同じ管理番号があるとき、置き換えると1件のまま入れ替わる", () => {

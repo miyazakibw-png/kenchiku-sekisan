@@ -127,6 +127,7 @@ describe("転記入力表の行操作", () => {
       formwork: "地上階",
       part3: "風除室",
       ceilingHeight: 2.4,
+      ceilingHeightFormula: "",
       multiplier: 1,
       note: "",
       calcType: "room",

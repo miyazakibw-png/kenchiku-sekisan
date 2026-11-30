@@ -47,6 +47,7 @@ function draft(patch: Partial<EstimateRowDraft>): EstimateRowDraft {
     formwork: "",
     part3: "",
     ceilingHeight: null,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType: "room",
@@ -81,6 +82,25 @@ function setRoomLower(
 }
 
 describe("部位別入力表", () => {
+  it("天井高さの計算式を保存して読み出す", () => {
+    const [saved] = saveEstimateRows(db, {
+      projectId,
+      rows: [
+        draft({
+          part3: "風除室",
+          ceilingHeight: 2.5,
+          ceilingHeightFormula: "2.4+0.1",
+        }),
+      ],
+    });
+
+    expect(saved.ceilingHeight).toBe(2.5);
+    expect(saved.ceilingHeightFormula).toBe("2.4+0.1");
+    expect(listEstimateRows(db, projectId)[0].ceilingHeightFormula).toBe(
+      "2.4+0.1",
+    );
+  });
+
   it("画面の行順で保存し、同じ順で読み出せる", () => {
     const saved = saveEstimateRows(db, {
       projectId,

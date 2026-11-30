@@ -293,6 +293,7 @@ export function saveEstimateRows(
         formwork: row.formwork,
         part3: row.part3,
         ceilingHeight: row.ceilingHeight,
+        ceilingHeightFormula: row.ceilingHeightFormula,
         multiplier: row.multiplier,
         note: row.note,
         calcType: row.calcType,

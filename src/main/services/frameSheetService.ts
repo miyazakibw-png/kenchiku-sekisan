@@ -93,8 +93,19 @@ export function saveFrameSheet(
       .returning()
       .get();
 
+    const estimateRow = tx
+      .select({ ceilingHeight: projectEstimateRows.ceilingHeight })
+      .from(projectEstimateRows)
+      .where(eq(projectEstimateRows.id, row.estimateRowId))
+      .get();
     tx.update(projectEstimateRows)
-      .set({ ceilingHeight: request.workHeight })
+      .set({
+        ceilingHeight: request.workHeight,
+        ...(estimateRow !== undefined &&
+        estimateRow.ceilingHeight !== request.workHeight
+          ? { ceilingHeightFormula: "" }
+          : {}),
+      })
       .where(eq(projectEstimateRows.id, row.estimateRowId))
       .run();
 

@@ -6,6 +6,7 @@ import type {
 } from "@shared/types";
 import { resolveMasterName } from "@shared/masters";
 import type { GridColumn } from "../grid/gridClipboard";
+import { parseSize } from "../fittings/fittingRows";
 
 /** 計算タイプ（計算書書式）の既定値。書式マスターの先頭を使う */
 export const DEFAULT_CALC_TYPE = "room";
@@ -32,6 +33,7 @@ export function emptyRow(
     formwork: "",
     part3: "",
     ceilingHeight: null,
+    ceilingHeightFormula: "",
     multiplier: 1,
     note: "",
     calcType,
@@ -297,6 +299,10 @@ export function overwriteRowsInto(
         target.ceilingHeight !== null
           ? target.ceilingHeight
           : source.ceilingHeight,
+      ceilingHeightFormula:
+        target.ceilingHeight !== null
+          ? target.ceilingHeightFormula
+          : source.ceilingHeightFormula,
       multiplier: target.multiplier,
       note: target.note.trim() !== "" ? target.note : source.note,
       calcType: source.calcType,
@@ -359,10 +365,16 @@ export function buildEstimateColumns(
       label: "天井高さ",
       get: (row) => formatNumber(row.ceilingHeight),
       set: (row, value) => {
-        const parsed = parseNumber(value);
+        const parsed = parseSize(value);
         return parsed.error
           ? { row, error: parsed.error }
-          : { row: { ...row, ceilingHeight: parsed.value } };
+          : {
+              row: {
+                ...row,
+                ceilingHeight: parsed.value,
+                ceilingHeightFormula: parsed.formula,
+              },
+            };
       },
     },
     {

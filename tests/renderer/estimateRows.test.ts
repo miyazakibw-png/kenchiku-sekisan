@@ -148,6 +148,7 @@ describe("行操作", () => {
       formwork: "地上階",
       part3: "既存の部屋",
       ceilingHeight: 2.8,
+      ceilingHeightFormula: "",
       multiplier: 2,
       note: "既存備考",
       calcType: "general",
@@ -214,6 +215,38 @@ describe("行操作", () => {
     expect(merged.map((item) => item.copySourceId)).toEqual([12, 13]);
   });
 
+  it("上書貼付は天井高さと計算式を対で引き継ぐ", () => {
+    const target = row({
+      id: 20,
+      part1: "内部",
+      part3: "入力済み",
+      ceilingHeight: 2.5,
+      ceilingHeightFormula: "2.4+0.1",
+    });
+    const source = row({
+      id: 12,
+      part3: "コピー元",
+      ceilingHeight: 2.6,
+      ceilingHeightFormula: "2.4+0.2",
+    });
+
+    const [keptTarget] = overwriteRowsInto([target], 0, [source]);
+    expect(keptTarget).toMatchObject({
+      ceilingHeight: 2.5,
+      ceilingHeightFormula: "2.4+0.1",
+    });
+
+    const [copiedSource] = overwriteRowsInto(
+      [row({ id: 21, part1: "内部", part3: "入力済み" })],
+      0,
+      [source],
+    );
+    expect(copiedSource).toMatchObject({
+      ceilingHeight: 2.6,
+      ceilingHeightFormula: "2.4+0.2",
+    });
+  });
+
   it("倍率は -999.99〜999.99 の範囲", () => {
     expect(parseMultiplier("2").value).toBe(2);
     expect(parseMultiplier("-3").value).toBe(-3);
@@ -273,6 +306,36 @@ describe("Excelからの貼り付け", () => {
       ceilingHeight: 6,
       multiplier: 1,
       note: "メモ",
+    });
+  });
+
+  it("天井高さは計算式を結果と一緒に貼り、数値貼付では式を消す", () => {
+    const formulaPaste = buildPastePreview(
+      [emptyRow()],
+      columns,
+      "\t\t\t\t\t2.4+0.1",
+      0,
+      0,
+      () => emptyRow(),
+    );
+    expect(formulaPaste.errorCount).toBe(0);
+    expect(formulaPaste.rows[0]).toMatchObject({
+      ceilingHeight: 2.5,
+      ceilingHeightFormula: "2.4+0.1",
+    });
+
+    const numberPaste = buildPastePreview(
+      [formulaPaste.rows[0]],
+      columns,
+      "\t\t\t\t\t2.5",
+      0,
+      0,
+      () => emptyRow(),
+    );
+    expect(numberPaste.errorCount).toBe(0);
+    expect(numberPaste.rows[0]).toMatchObject({
+      ceilingHeight: 2.5,
+      ceilingHeightFormula: "",
     });
   });
 
