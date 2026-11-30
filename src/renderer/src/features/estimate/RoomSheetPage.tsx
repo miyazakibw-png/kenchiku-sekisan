@@ -812,22 +812,28 @@ export default function RoomSheetPage({
   }, [solved.points]);
   /** 下敷きを置き替えた直前に呼ぶ処理（図形を図面に付いていかせる）。useUnderlay の中から呼ばれる */
   const commitUnderlayRef = useRef<
-    (before: TraceUnderlay, after: TraceUnderlay) => TraceUnderlay | void
+    (
+      before: TraceUnderlay,
+      after: TraceUnderlay,
+      options?: { drawingOnly?: boolean },
+    ) => TraceUnderlay | void
   >(() => undefined);
   /** 図の下敷きにする図面（部屋の形と見比べるために置く。traceJson に一緒に保存する） */
   const underlayTool = useUnderlay({
     setMessage,
     planSize: extents === null ? 0 : Math.max(extents.x, extents.y),
     multi: true,
+    scaleOnlyOption: true,
     homeSpot,
-    commit: (before, after) => commitUnderlayRef.current(before, after),
+    commit: (before, after, options) =>
+      commitUnderlayRef.current(before, after, options),
   });
   const { underlay, setUnderlay, underlays, setUnderlays } = underlayTool;
 
   // なぞりに使った図面が伸び縮みしたときは、図形・天井伏図・他の図面も同じ倍率で伸び縮みさせる。
   // 図形は原点起点なので、図面も支点のずれを引いて原点中心に置き直す（growUnderlay と同じ置き方）。
   // こうしておくと「図形をなぞってから縮尺を合わせても、なぞった線・元図・図形がずれない」
-  commitUnderlayRef.current = (before, after) => {
+  commitUnderlayRef.current = (before, after, options) => {
     const k =
       before.metersPerPixel > 0
         ? after.metersPerPixel / before.metersPerPixel
@@ -838,10 +844,10 @@ export default function RoomSheetPage({
       k > 0 &&
       k !== 1 &&
       (underlays.length <= 1 || before.image === trace.image);
-    if (!follows) {
+    if (!follows || options?.drawingOnly) {
       const nextTrace = traceAfterUnderlay(trace, after);
       if (nextTrace !== trace) setTrace(nextTrace);
-      return;
+      return undefined;
     }
     pushShapePast(shape);
     setShape(growShape(shape, k));

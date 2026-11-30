@@ -98,6 +98,7 @@ interface Options {
   commit?: (
     before: TraceUnderlay,
     after: TraceUnderlay,
+    options?: { drawingOnly?: boolean },
   ) => TraceUnderlay | void;
   /** 図面を動かし始めた（戻る用に動かす前を覚える） */
   dragStart?: (before: TraceUnderlay) => void;
@@ -109,6 +110,8 @@ interface Options {
    * 指定しないときは今までどおり1枚だけ（貼る・開くは置き替え）
    */
   multi?: boolean;
+  /** 縮尺合わせで図面だけを伸び縮みさせる選択肢を出す */
+  scaleOnlyOption?: boolean;
   /** 「近くへ戻す」で図面を置き直す場所（図形の左上。無いときは原点） */
   homeSpot?: { x: number; y: number };
 }
@@ -141,6 +144,9 @@ export interface Underlay {
   /** 読み込みのときの「まとめて動かす」の状態を戻す */
   setMoveAll: (on: boolean) => void;
   toggleMoveAll: () => void;
+  scaleOnlyOption: boolean;
+  scaleDrawingOnly: boolean;
+  setScaleDrawingOnly: Dispatch<SetStateAction<boolean>>;
   mode: UnderlayMode;
 
   scalePoints: Point[];
@@ -177,6 +183,7 @@ export function useUnderlay({
   dragStart,
   drag,
   multi = false,
+  scaleOnlyOption = false,
   homeSpot,
 }: Options): Underlay {
   /** 置いてある図面。画像のあるものだけ持つ */
@@ -195,7 +202,10 @@ export function useUnderlay({
   const [scalePoints, setScalePoints] = useState<Point[]>([]);
   const [scaleText, setScaleText] = useState("3.640");
   const [pageText, setPageText] = useState("1");
-  const [scaleUndo, setScaleUndo] = useState<TraceUnderlay[]>([]);
+  const [scaleDrawingOnly, setScaleDrawingOnly] = useState(false);
+  const [scaleUndo, setScaleUndo] = useState<
+    { underlay: TraceUnderlay; drawingOnly: boolean }[]
+  >([]);
   const dragRef = useRef<{
     clientX: number;
     clientY: number;
@@ -248,8 +258,14 @@ export function useUnderlay({
   );
 
   const replace = useCallback(
-    (before: TraceUnderlay, after: TraceUnderlay) => {
-      const committed = commit ? (commit(before, after) ?? after) : after;
+    (
+      before: TraceUnderlay,
+      after: TraceUnderlay,
+      options?: { drawingOnly?: boolean },
+    ) => {
+      const committed = commit
+        ? (commit(before, after, options) ?? after)
+        : after;
       setUnderlay(committed);
     },
     [commit, setUnderlay],
@@ -461,22 +477,37 @@ export function useUnderlay({
       setMessage("2点が近すぎます。離れた2点をクリックしてください");
       return;
     }
-    setScaleUndo((current) => [...current.slice(-9), underlay]);
-    replace(underlay, scaled);
+    const drawingOnly = scaleOnlyOption && scaleDrawingOnly;
+    setScaleUndo((current) => [
+      ...current.slice(-9),
+      { underlay, drawingOnly },
+    ]);
+    replace(underlay, scaled, { drawingOnly });
     setScalePending(false);
     setScalePoints([]);
     setMode("off");
     setMessage(
-      commit
-        ? "縮尺を合わせました（図形・なぞった形も図面に合わせて伸び縮みしています。［↶ 戻る］で元に戻せます）"
-        : "縮尺を合わせました（図形はそのままです）",
+      drawingOnly
+        ? "縮尺を合わせました（図面だけ。引いた線・梁型・下がり天井はそのままです。［↶ 縮尺を戻す］で元に戻せます）"
+        : commit
+          ? "縮尺を合わせました（図形・なぞった形も図面に合わせて伸び縮みしています。［↶ 戻る］で元に戻せます）"
+          : "縮尺を合わせました（図形はそのままです）",
     );
-  }, [commit, replace, scalePoints, scaleText, setMessage, underlay]);
+  }, [
+    commit,
+    replace,
+    scaleDrawingOnly,
+    scaleOnlyOption,
+    scalePoints,
+    scaleText,
+    setMessage,
+    underlay,
+  ]);
 
   const undoScale = useCallback(() => {
     const last = scaleUndo[scaleUndo.length - 1];
     if (last === undefined) return;
-    replace(underlay, last);
+    replace(underlay, last.underlay, { drawingOnly: last.drawingOnly });
     // 縮尺合わせを戻す＝また未調整に戻ったので印を立てる
     setScalePending(true);
     setScaleUndo(scaleUndo.slice(0, -1));
@@ -663,6 +694,9 @@ export function useUnderlay({
     moveAll,
     setMoveAll,
     toggleMoveAll,
+    scaleOnlyOption,
+    scaleDrawingOnly,
+    setScaleDrawingOnly,
     mode,
     scalePoints,
     scaleText,
@@ -883,6 +917,19 @@ export function UnderlayTools({
           </button>
           {u.mode === "scale" && (
             <>
+              {u.scaleOnlyOption && (
+                <label
+                  className="snap-field"
+                  title="チェックを入れて合わせると、図面だけの縮尺を変えます（引いた線・梁型・下がり天井はそのまま）"
+                >
+                  <input
+                    type="checkbox"
+                    checked={u.scaleDrawingOnly}
+                    onChange={(e) => u.setScaleDrawingOnly(e.target.checked)}
+                  />
+                  図面だけ
+                </label>
+              )}
               <label
                 className="snap-field"
                 title="クリックした2点の間の実寸（m）"
