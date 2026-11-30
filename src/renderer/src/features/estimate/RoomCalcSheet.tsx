@@ -28,7 +28,6 @@ import {
   calcDetail,
   calcLine,
   calcSet,
-  canMoveRowAcross,
   commentSet,
   displayQuantity,
   displayedValue,
@@ -919,10 +918,12 @@ export default function RoomCalcSheet({
     [onFocus, sets, updateSet],
   );
 
-  /** 明細を上下へ動かす（セットの端では隣のセットの端へ） */
+  /** 明細をセットの中で上下に入れ替える */
   const moveDetail = useCallback(
     (setId: string, index: number, step: number): void => {
-      // セットの端では隣のセット（※行はまたぐ）の端へ移す
+      const target = sets.find((set) => set.id === setId);
+      const to = index + step;
+      if (!target || to < 0 || to >= target.details.length) return;
       const moved = moveDetailAcrossSets(sets, setId, index, step);
       if (!moved) return;
       commit(moved.sets);
@@ -3118,20 +3119,16 @@ export default function RoomCalcSheet({
                           <>
                             <button
                               type="button"
-                              title="この明細を1つ上へ移動します（先頭では前のセットの最後へ）"
-                              disabled={
-                                !canMoveRowAcross(sets, setIndex, rowIndex, -1)
-                              }
+                              title="この明細を1つ上へ移動します（セットの中だけ）"
+                              disabled={rowIndex === 0}
                               onClick={() => moveDetail(set.id, rowIndex, -1)}
                             >
                               ↑
                             </button>
                             <button
                               type="button"
-                              title="この明細を1つ下へ移動します（最後では次のセットの先頭へ）"
-                              disabled={
-                                !canMoveRowAcross(sets, setIndex, rowIndex, 1)
-                              }
+                              title="この明細を1つ下へ移動します（セットの中だけ）"
+                              disabled={rowIndex >= set.details.length - 1}
                               onClick={() => moveDetail(set.id, rowIndex, 1)}
                             >
                               ↓
