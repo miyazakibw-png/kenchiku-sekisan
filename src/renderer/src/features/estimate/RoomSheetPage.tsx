@@ -427,6 +427,16 @@ function viewBox(
   return { box: `${left} ${top} ${span} ${span}`, span };
 }
 
+function shiftViewBox(
+  view: { box: string; span: number },
+  shift: Point,
+): { box: string; span: number } {
+  const parts = view.box.split(" ").map(Number);
+  parts[0] = (parts[0] ?? 0) + shift.x;
+  parts[1] = (parts[1] ?? 0) + shift.y;
+  return { ...view, box: parts.join(" ") };
+}
+
 export default function RoomSheetPage({
   project,
   row,
@@ -481,6 +491,7 @@ export default function RoomSheetPage({
     baseCeiling: CeilingElement[];
     baseCodes: CeilingCodes;
     baseUnderlays: TraceUnderlay[];
+    baseView: { box: string; span: number };
     origin: Point;
     moved: boolean;
     hasShifted: boolean;
@@ -2076,6 +2087,7 @@ export default function RoomSheetPage({
       baseCeiling: ceiling,
       baseCodes: codes,
       baseUnderlays: underlays,
+      baseView: frozenViewRef.current,
       origin,
       moved: false,
       hasShifted: false,
@@ -2103,6 +2115,7 @@ export default function RoomSheetPage({
     const result = moveCornersInPlace(drag.base, drag.indices, moveX, moveY);
     if (result.error !== null) {
       if (moveX === 0 && moveY === 0 && drag.hasShifted) {
+        if (underlayTool.mode === "move") frozenViewRef.current = drag.baseView;
         setShape(drag.base);
         setCeiling(drag.baseCeiling);
         setCodes(drag.baseCodes);
@@ -2112,6 +2125,10 @@ export default function RoomSheetPage({
       return;
     }
     const hasShift = result.shift.x !== 0 || result.shift.y !== 0;
+    if (underlayTool.mode === "move")
+      frozenViewRef.current = hasShift
+        ? shiftViewBox(drag.baseView, result.shift)
+        : drag.baseView;
     if (!drag.moved) {
       drag.moved = true;
       pushShapePast(drag.base, hasShift ? drag.baseUnderlays : undefined);
@@ -2593,6 +2610,17 @@ export default function RoomSheetPage({
       return;
     }
     const previous = shapePast[shapePast.length - 1];
+    if (
+      previous.underlays !== undefined &&
+      underlayTool.mode === "move" &&
+      previous.underlays.length > 0 &&
+      underlays.length > 0
+    ) {
+      frozenViewRef.current = shiftViewBox(frozenViewRef.current, {
+        x: previous.underlays[0].x - underlays[0].x,
+        y: previous.underlays[0].y - underlays[0].y,
+      });
+    }
     setShapeFuture((future) => [
       {
         shape,
@@ -2622,6 +2650,17 @@ export default function RoomSheetPage({
       return;
     }
     const next = shapeFuture[0];
+    if (
+      next.underlays !== undefined &&
+      underlayTool.mode === "move" &&
+      next.underlays.length > 0 &&
+      underlays.length > 0
+    ) {
+      frozenViewRef.current = shiftViewBox(frozenViewRef.current, {
+        x: next.underlays[0].x - underlays[0].x,
+        y: next.underlays[0].y - underlays[0].y,
+      });
+    }
     setShapePast((past) => [
       ...past,
       {
@@ -2998,6 +3037,8 @@ export default function RoomSheetPage({
       return;
     }
     const hasShift = result.shift.x !== 0 || result.shift.y !== 0;
+    if (hasShift && underlayTool.mode === "move")
+      frozenViewRef.current = shiftViewBox(frozenViewRef.current, result.shift);
     pushShapePast(shape, hasShift ? underlays : undefined);
     setShape(result.shape);
     if (hasShift) {
