@@ -3105,3 +3105,30 @@ export function scaleCeiling(
   const heights = codes.heights.map((row) => ({ ...row, at: grow(row.at) }));
   return { ceiling, codes: { moves, heights } };
 }
+
+export function shiftCeiling(
+  elements: CeilingElement[],
+  codes: CeilingCodes,
+  dx: number,
+  dy: number,
+): { ceiling: CeilingElement[]; codes: CeilingCodes } {
+  if (dx === 0 && dy === 0) return { ceiling: elements, codes };
+  const shift = (point: CeilingPoint): CeilingPoint => ({
+    x: round2(point.x + dx),
+    y: round2(point.y + dy),
+  });
+  const ceiling = elements.map((element) => {
+    const free = element.free;
+    if (free?.via === undefined || free.via.length === 0) return element;
+    return {
+      ...element,
+      free: { ...free, via: free.via.map(shift) },
+    };
+  });
+  const moves: CeilingCodes["moves"] = {};
+  Object.entries(codes.moves).forEach(([code, at]) => {
+    moves[code] = shift(at);
+  });
+  const heights = codes.heights.map((row) => ({ ...row, at: shift(row.at) }));
+  return { ceiling, codes: { ...codes, moves, heights } };
+}

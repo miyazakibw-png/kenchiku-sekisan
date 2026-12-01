@@ -16,6 +16,7 @@ import {
   mirrorShape,
   moveCorner,
   moveCorners,
+  moveCornersInPlace,
   nextEdgeDirection,
   notchEdge,
   rectangleShape,
@@ -931,6 +932,58 @@ describe("部屋形状（単線図）", () => {
     expect(single.shape.edges.map((row) => row.length)).toEqual(
       one.shape.edges.map((row) => row.length),
     );
+  });
+
+  it("始点以外の角移動は独立柱を保ち、既存の角移動と同じ辺になる", () => {
+    const columns = [freeColumn(2, 1, 0.5, 0.5)];
+    const shape = { ...rectangleShape(4, 3), columns };
+    const expected = moveCorners(shape, [1], 1, 0);
+    const moved = moveCornersInPlace(shape, [1], 1, 0);
+
+    expect(moved.error).toBeNull();
+    expect(moved.shift).toEqual({ x: 0, y: 0 });
+    expect(moved.shape.edges).toEqual(expected.shape.edges);
+    expect(moved.shape.columns).toBe(columns);
+  });
+
+  it("始点を動かすと図面に対する位置を保つため同じずれを返して独立柱も動かす", () => {
+    const columns = [freeColumn(2, 1, 0.5, 0.5)];
+    const shape = { ...rectangleShape(4, 3), columns };
+    const original = solveShape(shape);
+    const moved = moveCornersInPlace(shape, [0], 0.5, 0);
+    const solved = solveShape(moved.shape);
+
+    expect(moved.error).toBeNull();
+    expect(moved.shift).toEqual({ x: -0.5, y: 0 });
+    expect(moved.shape.columns).toEqual([{ ...columns[0], x: 1.5, y: 1 }]);
+    expect(moved.shape.columns).toBeDefined();
+    [1, 2, 3].forEach((index) => {
+      expect({
+        x: solved.points[index].x - moved.shift.x,
+        y: solved.points[index].y - moved.shift.y,
+      }).toEqual(original.points[index]);
+    });
+    expect({
+      x: solved.points[0].x - moved.shift.x,
+      y: solved.points[0].y - moved.shift.y,
+    }).toEqual({ x: original.points[0].x + 0.5, y: original.points[0].y });
+  });
+
+  it("全角を動かしても始点分のずれを返す", () => {
+    const shape = {
+      ...rectangleShape(4, 3),
+      columns: [freeColumn(2, 1, 0.5, 0.5)],
+    };
+    const moved = moveCornersInPlace(shape, [0, 1, 2, 3], 0.5, 0.25);
+
+    expect(moved.error).toBeNull();
+    expect(moved.shift).toEqual({ x: -0.5, y: -0.25 });
+    expect(moved.shape.edges).toEqual(shape.edges);
+    expect(moved.shape.columns?.[0]).toEqual({
+      ...shape.columns[0],
+      x: 1.5,
+      y: 0.75,
+    });
   });
 
   it("選んだ角が全部のときは形は変わらない", () => {

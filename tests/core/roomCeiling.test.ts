@@ -12,6 +12,7 @@ import {
   ceilingRegions,
   mirrorCeiling,
   scaleCeiling,
+  shiftCeiling,
   ceilingSymbols,
   normalizeCeilingHeights,
   noteRegionHeight,
@@ -1784,5 +1785,41 @@ describe("図形の縮尺合わせで一緒に伸び縮みする", () => {
     expect(grown.ceiling[0].offset).toBe(0.45);
     expect(grown.ceiling[1].width).toBe(0.4);
     expect(grown.ceiling[1].range).toEqual({ from: 0.5, to: 3 });
+  });
+
+  it("図形のずれだけ自由線・C番号・天井区画の位置を動かす", () => {
+    const solved = shape();
+    const free = element("dropCeiling", null, {
+      free: {
+        a: { edgeId: solved.edges[0].id, rate: 0.25 },
+        b: { edgeId: solved.edges[1].id, rate: 0.75 },
+        via: [{ x: 2, y: 1.5 }],
+      },
+      range: { from: 0.5, to: 3 },
+    });
+    const wallBeam = element("wallBeam", solved.edges[0].id, { width: 0.4 });
+    const elements = [free, wallBeam];
+    const codes = {
+      moves: { C2: { x: 0.5, y: -0.2 } },
+      heights: [{ at: { x: 2, y: 1 }, drop: 0.5 }],
+    };
+    const shifted = shiftCeiling(elements, codes, -0.5, 0.25);
+
+    expect(shifted.ceiling[0].free?.via).toEqual([{ x: 1.5, y: 1.75 }]);
+    expect(shifted.ceiling[0].free?.a).toEqual(free.free?.a);
+    expect(shifted.ceiling[0].free?.b).toEqual(free.free?.b);
+    expect(shifted.ceiling[0].range).toEqual(free.range);
+    expect(shifted.ceiling[1]).toBe(wallBeam);
+    expect(shifted.codes.moves.C2).toEqual({ x: 0, y: 0.05 });
+    expect(shifted.codes.heights[0].at).toEqual({ x: 1.5, y: 1.25 });
+  });
+
+  it("ずれが0なら同じ天井とコードを返す", () => {
+    const elements = [element("wallBeam", null, {})];
+    const codes = { moves: {}, heights: [] };
+    const shifted = shiftCeiling(elements, codes, 0, 0);
+
+    expect(shifted.ceiling).toBe(elements);
+    expect(shifted.codes).toBe(codes);
   });
 });

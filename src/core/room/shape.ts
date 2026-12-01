@@ -1733,6 +1733,44 @@ export function moveCorners(
   return { shape: { edges }, error: null };
 }
 
+export function moveCornersInPlace(
+  shape: RoomShape,
+  cornerIndices: readonly number[],
+  moveX: number,
+  moveY: number,
+): { shape: RoomShape; shift: Point; error: string | null } {
+  const moved = moveCorners(shape, [...cornerIndices], moveX, moveY);
+  if (moved.error !== null)
+    return { shape: moved.shape, shift: { x: 0, y: 0 }, error: moved.error };
+
+  const count = shape.edges.length;
+  const movedCorners = new Set(
+    cornerIndices.map((index) => ((index % count) + count) % count),
+  );
+  const shift = movedCorners.has(0)
+    ? { x: round2(-moveX), y: round2(-moveY) }
+    : { x: 0, y: 0 };
+  const columns =
+    shape.columns === undefined
+      ? undefined
+      : shift.x === 0 && shift.y === 0
+        ? shape.columns
+        : shape.columns.map((column) => ({
+            ...column,
+            x: round2(column.x + shift.x),
+            y: round2(column.y + shift.y),
+          }));
+
+  return {
+    shape: {
+      ...moved.shape,
+      ...(columns === undefined ? {} : { columns }),
+    },
+    shift,
+    error: null,
+  };
+}
+
 /**
  * 選んだ範囲（この辺からこの辺まで）の辺の番号。
  * 始めの辺から形をたどる向き（表の並び順）に進んで終わりの辺まで。一周をまたいでもよい。

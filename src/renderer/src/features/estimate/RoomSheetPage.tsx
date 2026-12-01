@@ -57,7 +57,7 @@ import {
   incomingIsVertical,
   isDiagonal,
   mirrorShape,
-  moveCorners,
+  moveCornersInPlace,
   nextEdgeDirection,
   notchEdge,
   rectangleShape,
@@ -87,6 +87,7 @@ import {
   beamFootprintArea,
   mirrorCeiling,
   scaleCeiling,
+  shiftCeiling,
   ceilingQuantities,
   ceilingSymbols,
   ceilingLines as buildCeilingLines,
@@ -146,6 +147,25 @@ interface Props {
   onCeilingHeightChange?: (height: number | null) => void;
   /** 印刷書式（A3横）で出す。入力はせず、保存もしない */
   printMode?: boolean;
+}
+
+type ShapeHistoryEntry = {
+  shape: RoomShape;
+  ceiling: CeilingElement[];
+  codes: CeilingCodes;
+  roomFittings: RoomSheetFitting[];
+  underlays?: TraceUnderlay[];
+};
+
+function shiftUnderlays(
+  underlays: TraceUnderlay[],
+  shift: Point,
+): TraceUnderlay[] {
+  return underlays.map((underlay) => ({
+    ...underlay,
+    x: round2(underlay.x + shift.x),
+    y: round2(underlay.y + shift.y),
+  }));
 }
 
 /** チェック表で合計する材種区分 */
@@ -458,8 +478,13 @@ export default function RoomSheetPage({
     /** つかんだ角が複数選択に入っていたら、その全員分 */
     indices: number[];
     base: RoomShape;
+    baseCeiling: CeilingElement[];
+    baseCodes: CeilingCodes;
+    baseUnderlays: TraceUnderlay[];
     origin: Point;
     moved: boolean;
+    hasShifted: boolean;
+    historyHasUnderlays: boolean;
   } | null>(null);
   /** 複数角をつかんで動かした直後のクリックでは選択を1点に戻さないための印 */
   const cornerClickSuppressRef = useRef(false);
@@ -702,29 +727,23 @@ export default function RoomSheetPage({
    * 図形を戻すときの中身。天井伏図の部材・建具は形の辺（沿う壁）を指しているので、
    * 形を戻すときはその時点の天井伏図・建具も一緒に戻さないと「沿う壁＝指定なし」になる
    */
-  const [shapePast, setShapePast] = useState<
-    {
-      shape: RoomShape;
-      ceiling: CeilingElement[];
-      codes: CeilingCodes;
-      roomFittings: RoomSheetFitting[];
-    }[]
-  >([]);
-  const [shapeFuture, setShapeFuture] = useState<
-    {
-      shape: RoomShape;
-      ceiling: CeilingElement[];
-      codes: CeilingCodes;
-      roomFittings: RoomSheetFitting[];
-    }[]
-  >([]);
+  const [shapePast, setShapePast] = useState<ShapeHistoryEntry[]>([]);
+  const [shapeFuture, setShapeFuture] = useState<ShapeHistoryEntry[]>([]);
 
   /** 図形を戻せるように、今の形と一緒に天井伏図・建具も覚えておく */
   const pushShapePast = useCallback(
-    (previous: RoomShape): void => {
+    (previous: RoomShape, underlaysBefore?: TraceUnderlay[]): void => {
       setShapePast((past) => [
         ...past.slice(-49),
-        { shape: previous, ceiling, codes, roomFittings },
+        {
+          shape: previous,
+          ceiling,
+          codes,
+          roomFittings,
+          ...(underlaysBefore === undefined
+            ? {}
+            : { underlays: underlaysBefore }),
+        },
       ]);
       setShapeFuture([]);
     },
@@ -2054,8 +2073,13 @@ export default function RoomSheetPage({
       index,
       indices,
       base: shape,
+      baseCeiling: ceiling,
+      baseCodes: codes,
+      baseUnderlays: underlays,
       origin,
       moved: false,
+      hasShifted: false,
+      historyHasUnderlays: false,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     event.stopPropagation();
@@ -2074,18 +2098,56 @@ export default function RoomSheetPage({
       event.clientY,
     );
     if (point === null) return;
-    const result = moveCorners(
-      drag.base,
-      drag.indices,
-      point.x - drag.origin.x,
-      point.y - drag.origin.y,
-    );
-    if (result.error !== null) return;
+    const moveX = point.x - drag.origin.x;
+    const moveY = point.y - drag.origin.y;
+    const result = moveCornersInPlace(drag.base, drag.indices, moveX, moveY);
+    if (result.error !== null) {
+      if (moveX === 0 && moveY === 0 && drag.hasShifted) {
+        setShape(drag.base);
+        setCeiling(drag.baseCeiling);
+        setCodes(drag.baseCodes);
+        setUnderlays(drag.baseUnderlays, underlayTool.active);
+        drag.hasShifted = false;
+      }
+      return;
+    }
+    const hasShift = result.shift.x !== 0 || result.shift.y !== 0;
     if (!drag.moved) {
       drag.moved = true;
-      pushShapePast(drag.base);
+      pushShapePast(drag.base, hasShift ? drag.baseUnderlays : undefined);
+      drag.historyHasUnderlays = hasShift;
+    } else if (hasShift && !drag.historyHasUnderlays) {
+      setShapePast((past) => {
+        if (past.length === 0) return past;
+        const lastIndex = past.length - 1;
+        return [
+          ...past.slice(0, lastIndex),
+          { ...past[lastIndex], underlays: drag.baseUnderlays },
+        ];
+      });
+      drag.historyHasUnderlays = true;
     }
     setShape(result.shape);
+    if (hasShift) {
+      const shifted = shiftCeiling(
+        drag.baseCeiling,
+        drag.baseCodes,
+        result.shift.x,
+        result.shift.y,
+      );
+      setCeiling(shifted.ceiling);
+      setCodes(shifted.codes);
+      setUnderlays(
+        shiftUnderlays(drag.baseUnderlays, result.shift),
+        underlayTool.active,
+      );
+      drag.hasShifted = true;
+    } else if (drag.hasShifted) {
+      setCeiling(drag.baseCeiling);
+      setCodes(drag.baseCodes);
+      setUnderlays(drag.baseUnderlays, underlayTool.active);
+      drag.hasShifted = false;
+    }
     event.stopPropagation();
   };
 
@@ -2530,16 +2592,24 @@ export default function RoomSheetPage({
       setMessage("図形で戻せる操作がありません");
       return;
     }
+    const previous = shapePast[shapePast.length - 1];
     setShapeFuture((future) => [
-      { shape, ceiling, codes, roomFittings },
+      {
+        shape,
+        ceiling,
+        codes,
+        roomFittings,
+        ...(previous.underlays === undefined ? {} : { underlays }),
+      },
       ...future,
     ]);
-    const previous = shapePast[shapePast.length - 1];
     // 天井伏図・建具は形の辺（沿う壁）を指しているので、その時点のものを一緒に戻す
     setShape(previous.shape);
     setCeiling(previous.ceiling);
     setCodes(previous.codes);
     setRoomFittings(previous.roomFittings);
+    if (previous.underlays !== undefined)
+      setUnderlays(previous.underlays, underlayTool.active);
     setShapePast(shapePast.slice(0, -1));
     setSelectedEdge(null);
     pickCorners([]);
@@ -2551,15 +2621,23 @@ export default function RoomSheetPage({
       setMessage("図形で進める操作がありません");
       return;
     }
+    const next = shapeFuture[0];
     setShapePast((past) => [
       ...past,
-      { shape, ceiling, codes, roomFittings },
+      {
+        shape,
+        ceiling,
+        codes,
+        roomFittings,
+        ...(next.underlays === undefined ? {} : { underlays }),
+      },
     ]);
-    const next = shapeFuture[0];
     setShape(next.shape);
     setCeiling(next.ceiling);
     setCodes(next.codes);
     setRoomFittings(next.roomFittings);
+    if (next.underlays !== undefined)
+      setUnderlays(next.underlays, underlayTool.active);
     setShapeFuture(shapeFuture.slice(1));
     setSelectedEdge(null);
     pickCorners([]);
@@ -2914,12 +2992,28 @@ export default function RoomSheetPage({
       setMessage("図の角（○印）を選んでから移動を押してください");
       return;
     }
-    const result = moveCorners(shape, targets, dx, dy);
+    const result = moveCornersInPlace(shape, targets, dx, dy);
     if (result.error) {
       setMessage(result.error);
       return;
     }
-    applyShape(result.shape);
+    const hasShift = result.shift.x !== 0 || result.shift.y !== 0;
+    pushShapePast(shape, hasShift ? underlays : undefined);
+    setShape(result.shape);
+    if (hasShift) {
+      const shifted = shiftCeiling(
+        ceiling,
+        codes,
+        result.shift.x,
+        result.shift.y,
+      );
+      setCeiling(shifted.ceiling);
+      setCodes(shifted.codes);
+      setUnderlays(
+        shiftUnderlays(underlays, result.shift),
+        underlayTool.active,
+      );
+    }
     setSelectedEdge(null);
     setMessage(
       `${targets.length > 1 ? `${targets.length}点の` : ""}角を 横${formatNumber(dx, 2)}／縦${formatNumber(dy, 2)} 動かしました`,
