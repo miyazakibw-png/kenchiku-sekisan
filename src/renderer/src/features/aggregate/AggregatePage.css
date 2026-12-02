@@ -205,6 +205,64 @@ table.aggregate td.in-range select {
   margin: 4px 0 0;
 }
 
+.aggregate-page .aggregate-add-detail-new {
+  border-top: 1px solid #c9ced6;
+  margin-top: 6px;
+  padding-top: 5px;
+}
+
+.aggregate-page .aggregate-add-detail-new > button,
+.aggregate-page .aggregate-add-detail-form button {
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+  margin-top: 6px;
+}
+
+.aggregate-page .aggregate-add-detail-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.aggregate-page .aggregate-add-detail-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-form .part-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.aggregate-page .aggregate-add-detail-form .resolved-part {
+  padding-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aggregate-page .aggregate-add-detail-form .wide,
+.aggregate-page .aggregate-add-detail-form .actions {
+  grid-column: 1 / -1;
+}
+
+.aggregate-page .aggregate-add-detail-form .actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* 左端の工種科目ボタン。押すとその科目の先頭明細へ飛ぶ */
 /* 工種科目の選択ボタンは、上下・左右どちらへ動かしても常に見えるようにする */
 .aggregate-page .subject-jump {

@@ -881,12 +881,28 @@ export interface SaveAggregateEditsRequest {
   edits: AggregateItemEdit[];
 }
 
+export interface NewSetDetailInput {
+  subjectId: number;
+  detailNumber: number | null;
+  materialCategory: string;
+  name: string;
+  descriptionUpper: string;
+  descriptionLower: string;
+  unit: string;
+  remarksUpper: string;
+  remarksLower: string;
+  estimateDisplay: string;
+}
+
 /** 選んだ計算書明細の直下へ、物件内の全該当セットに追加する */
 export interface AddDetailToSetsRequest {
   projectId: number;
   runId: number;
   masterKey: string;
-  detailId: number;
+  detailId?: number;
+  newDetail?: NewSetDetailInput;
+  partNumber?: number | null;
+  partName?: string;
   coefficient: number;
 }
 

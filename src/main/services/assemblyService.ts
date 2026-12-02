@@ -21,6 +21,7 @@ import type {
   AssemblyScope,
   DetailSnapshot,
   FinishAssembly,
+  NewSetDetailInput,
   SaveAssemblyRequest,
   SaveAssemblyResult,
 } from "../../shared/types";
@@ -37,10 +38,13 @@ import {
   withAutoEstimateDisplay,
 } from "../../core/room/calcSheet";
 import {
+  addProjectDetail,
   changedFieldsOf,
   listMasterOptions,
+  normalizeDetailNumber,
   snapshotOf,
 } from "./detailService";
+import { listProjectSubjects } from "./projectMasterService";
 
 /** セット明細1行を修正履歴の形にする（有効欄はセットには無いので常に有効とする） */
 function itemSnapshot(item: AssemblyItem): DetailSnapshot {
@@ -507,20 +511,6 @@ export function addDetailToSets(
   db: AppDatabase,
   request: AddDetailToSetsRequest,
 ): Pick<AddDetailToSetsResult, "sheetSets" | "assemblies" | "skipped"> {
-  const masterDetail = db
-    .select()
-    .from(mDetails)
-    .where(eq(mDetails.id, request.detailId))
-    .get();
-  if (
-    !masterDetail ||
-    masterDetail.scope !== "project" ||
-    masterDetail.projectId !== request.projectId
-  )
-    throw new Error("工事マスターの明細を選んでください");
-  if (!Number.isFinite(request.coefficient))
-    throw new Error("掛け率を数字で入力してください");
-
   const targetDetails = db
     .select()
     .from(projectAggregateDetails)
@@ -595,9 +585,69 @@ export function addDetailToSets(
       "計算書のセットにある明細ではありません（転記入力表・雑金物・家具・手入力の行には足せません）",
     );
 
+  const hasDetailId = request.detailId !== undefined;
+  const hasNewDetail = request.newDetail !== undefined;
+  if (hasDetailId === hasNewDetail)
+    throw new Error("既存明細か新しい明細のどちらかを指定してください");
+  if (!Number.isFinite(request.coefficient))
+    throw new Error("掛け率を数字で入力してください");
+
+  let detailId: number;
+  if (request.newDetail !== undefined) {
+    const input: NewSetDetailInput = request.newDetail;
+    if (input.name.trim() === "") throw new Error("名称を入れてください");
+    if (
+      !listProjectSubjects(db, request.projectId).some(
+        (subject) => subject.id === input.subjectId,
+      )
+    )
+      throw new Error("工種科目を選んでください");
+    if (input.detailNumber !== null && !Number.isFinite(input.detailNumber))
+      throw new Error("明細IDを確認してください");
+    const normalizedNumber = normalizeDetailNumber(input.detailNumber);
+    if (normalizedNumber !== null) {
+      const duplicate = db
+        .select({ id: mDetails.id })
+        .from(mDetails)
+        .where(
+          and(
+            eq(mDetails.scope, "project"),
+            eq(mDetails.projectId, request.projectId),
+            eq(mDetails.subjectId, input.subjectId),
+            eq(mDetails.detailNumber, normalizedNumber),
+          ),
+        )
+        .get();
+      if (duplicate)
+        throw new Error(
+          `明細ID ${normalizedNumber.toFixed(2)} はもうこの工事の明細マスターにあります。一覧から選んでください`,
+        );
+    }
+    detailId = addProjectDetail(db, request.projectId, input).id;
+  } else {
+    const masterDetail = db
+      .select()
+      .from(mDetails)
+      .where(eq(mDetails.id, request.detailId!))
+      .get();
+    if (
+      !masterDetail ||
+      masterDetail.scope !== "project" ||
+      masterDetail.projectId !== request.projectId
+    )
+      throw new Error("工事マスターの明細を選んでください");
+    detailId = request.detailId!;
+  }
+
   const addedItem = {
-    ...buildItemFromDetail(db, request.detailId),
+    ...buildItemFromDetail(db, detailId),
     coefficient: request.coefficient,
+    ...(hasNewDetail
+      ? {
+          partNumber: request.partNumber ?? null,
+          partName: request.partName ?? "",
+        }
+      : {}),
   };
   const addedAssemblyItem = {
     ...addedItem,

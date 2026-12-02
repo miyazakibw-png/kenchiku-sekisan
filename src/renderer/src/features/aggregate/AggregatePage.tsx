@@ -17,6 +17,7 @@ import type {
   AggregateView,
   Detail,
   MasterOptions,
+  NewSetDetailInput,
   ProjectSummary,
   Subject,
 } from "@shared/types";
@@ -25,6 +26,10 @@ import {
   checkQuantityUnit,
 } from "../../../../core/aggregate/aggregate";
 import { displayQuantity } from "../../../../core/room/calcSheet";
+import {
+  isValidDetailNumberInput,
+  parseDetailNumber,
+} from "@shared/detailNumber";
 import { resolveMasterName } from "@shared/masters";
 import { ask } from "../common/askDialog";
 import PickInput, { type PickEntry } from "../../components/PickInput";
@@ -33,6 +38,7 @@ import { focusCell } from "../grid/focusCell";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { sourceLabelOf } from "./aggregateRows";
+import { resolvePartNumberInput } from "../estimate/partNumberInput";
 import {
   aggregateRangeTsv,
   buildAggregateGrid,
@@ -66,6 +72,18 @@ const COLUMNS = [
 ] as const;
 
 const COLUMN_WIDTHS = [54, 120, 78, 120, 190, 190, 80, 46, 120, 90];
+
+const EMPTY_NEW_SET_DETAIL_FORM = {
+  detailNumber: "",
+  materialCategory: "",
+  name: "",
+  descriptionUpper: "",
+  descriptionLower: "",
+  unit: "",
+  remarksUpper: "",
+  remarksLower: "",
+  estimateDisplay: "",
+};
 
 const EDGE_SPACE = /^\s|\s$/;
 
@@ -212,12 +230,22 @@ export default function AggregatePage({
   const [runs, setRuns] = useState<AggregateRun[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [units, setUnits] = useState<MasterOptions["units"]>([]);
+  const [pickupParts, setPickupParts] = useState<MasterOptions["pickupParts"]>(
+    [],
+  );
   const [addDetailPickerOpen, setAddDetailPickerOpen] = useState(false);
+  const [newDetailFormOpen, setNewDetailFormOpen] = useState(false);
   const [addDetailSubjectId, setAddDetailSubjectId] = useState<number | null>(
     null,
   );
   const [addDetailMasters, setAddDetailMasters] = useState<Detail[]>([]);
   const [addDetailCoefficient, setAddDetailCoefficient] = useState("1");
+  const [newDetailPartNumber, setNewDetailPartNumber] = useState("");
+  const [newDetailForm, setNewDetailForm] = useState(EMPTY_NEW_SET_DETAIL_FORM);
+  const newDetailPart = useMemo(
+    () => resolvePartNumberInput(pickupParts, newDetailPartNumber, ""),
+    [newDetailPartNumber, pickupParts],
+  );
   const [addingDetail, setAddingDetail] = useState(false);
   const [checking, setChecking] = useState(true);
   const [selected, setSelected] = useState<AggregateItem | null>(null);
@@ -277,7 +305,9 @@ export default function AggregatePage({
   useEffect(() => {
     void (async () => {
       setSubjects(await window.sekisan.listSubjects(project.id));
-      setUnits((await window.sekisan.getMasterOptions(project.id)).units);
+      const options = await window.sekisan.getMasterOptions(project.id);
+      setUnits(options.units);
+      setPickupParts(options.pickupParts);
       await reload();
     })();
   }, [project.id, reload]);
@@ -512,6 +542,7 @@ export default function AggregatePage({
         : (subjects[0]?.id ?? null);
     setAddDetailSubjectId(subjectId);
     setAddDetailCoefficient("1");
+    setNewDetailFormOpen(false);
     setAddDetailPickerOpen(true);
   }, [selected, subjects]);
 
@@ -545,6 +576,7 @@ export default function AggregatePage({
         setCheckedKeys(new Set());
         checkAnchorRef.current = null;
         setAddDetailPickerOpen(false);
+        setNewDetailFormOpen(false);
         setMessage(
           `計算書のセット${result.sheetSets}件・セット明細マスター${result.assemblies}件に「${detail.name}」を足しました（すでに入っていた${result.skipped}件は足していません）`,
         );
@@ -568,6 +600,102 @@ export default function AggregatePage({
       view.run,
     ],
   );
+
+  const addNewDetailToSets = useCallback(async () => {
+    if (
+      selected === null ||
+      selected.manual ||
+      selected.note ||
+      view.run === null ||
+      view.run.id !== runs[0]?.id ||
+      Object.keys(edits).length > 0 ||
+      addingDetail
+    )
+      return;
+    const name = newDetailForm.name;
+    if (name.trim() === "") {
+      setMessage("名称を入れてください");
+      return;
+    }
+    if (addDetailSubjectId === null) {
+      setMessage("工種科目を選んでください");
+      return;
+    }
+    const detailNumberText = newDetailForm.detailNumber.trim();
+    if (!isValidDetailNumberInput(detailNumberText)) {
+      setMessage("明細IDは整数部4桁、小数点以下2桁までで入力してください");
+      return;
+    }
+    const coefficient = Number(addDetailCoefficient);
+    if (addDetailCoefficient.trim() === "" || !Number.isFinite(coefficient)) {
+      setMessage("掛け率を数字で入力してください");
+      return;
+    }
+    const newDetail: NewSetDetailInput = {
+      subjectId: addDetailSubjectId,
+      detailNumber: parseDetailNumber(detailNumberText),
+      materialCategory: newDetailForm.materialCategory,
+      name,
+      descriptionUpper: newDetailForm.descriptionUpper,
+      descriptionLower: newDetailForm.descriptionLower,
+      unit: newDetailForm.unit,
+      remarksUpper: newDetailForm.remarksUpper,
+      remarksLower: newDetailForm.remarksLower,
+      estimateDisplay: newDetailForm.estimateDisplay,
+    };
+    setAddingDetail(true);
+    try {
+      const accepted = await ask(
+        `『${name}』をこの工事の明細マスターに登録し、『${selected.name}』を使っているセット（計算書と工事のセット明細マスター）の、その明細のすぐ下に足します。よろしいですか？`,
+      );
+      if (!accepted) return;
+      const result = await window.sekisan.addDetailToSets({
+        projectId: project.id,
+        runId: view.run.id,
+        masterKey: selected.masterKey,
+        newDetail,
+        partNumber: newDetailPart.partNumber,
+        partName: newDetailPart.partName,
+        coefficient,
+      });
+      setView(result.view);
+      setRuns(await window.sekisan.listAggregateRuns(project.id));
+      replaceEdits({});
+      setRawNums({});
+      markSaved({});
+      setSelected(null);
+      setCheckedKeys(new Set());
+      checkAnchorRef.current = null;
+      setAddDetailPickerOpen(false);
+      setNewDetailFormOpen(false);
+      setNewDetailForm(EMPTY_NEW_SET_DETAIL_FORM);
+      setNewDetailPartNumber("");
+      setMessage(
+        `この工事の明細マスターに『${name}』を登録し、計算書のセット${result.sheetSets}件・セット明細マスター${result.assemblies}件に「${name}」を足しました（すでに入っていた${result.skipped}件は足していません）`,
+      );
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "セットに明細を足せませんでした",
+      );
+    } finally {
+      setAddingDetail(false);
+    }
+  }, [
+    addDetailCoefficient,
+    addDetailSubjectId,
+    addingDetail,
+    edits,
+    markSaved,
+    newDetailForm,
+    newDetailPart,
+    project.id,
+    replaceEdits,
+    runs,
+    selected,
+    view.run,
+  ]);
 
   /** 手で挿入した明細行の付け直し（次にクリックした明細へ付き替える） */
   const moveManual = useCallback(
@@ -806,6 +934,14 @@ export default function AggregatePage({
         label: `${unit.id}　${unit.name}`,
       })),
     [units],
+  );
+  const pickupPartEntries: PickEntry[] = useMemo(
+    () =>
+      pickupParts.map((part) => ({
+        value: String(part.id),
+        label: `${part.id}　${part.name}`,
+      })),
+    [pickupParts],
   );
 
   /** 選んだ明細の数量根拠（合算前の1件ずつ） */
@@ -1191,6 +1327,168 @@ export default function AggregatePage({
           <p className="note">
             ダブルクリック（またはEnter）で選び、セットへの追加を確認します。
           </p>
+          <div className="aggregate-add-detail-new">
+            <button
+              type="button"
+              disabled={addingDetail}
+              onClick={() => setNewDetailFormOpen((open) => !open)}
+            >
+              {newDetailFormOpen
+                ? "− 新しい明細入力を閉じる"
+                : "＋ 新しい明細を作って足す"}
+            </button>
+            {newDetailFormOpen && (
+              <div className="aggregate-add-detail-form">
+                <div className="part-field">
+                  <label>
+                    部位ID
+                    <PickInput
+                      entries={pickupPartEntries}
+                      halfWidth
+                      value={newDetailPartNumber}
+                      title="部位ID。登録済みの番号を入れると部位名を表示します"
+                      onCommit={(text) => {
+                        const part = resolvePartNumberInput(
+                          pickupParts,
+                          text,
+                          "",
+                        );
+                        setNewDetailPartNumber(
+                          part.partNumber === null
+                            ? ""
+                            : String(part.partNumber),
+                        );
+                      }}
+                    />
+                  </label>
+                  <span className="resolved-part">
+                    {newDetailPart.partName}
+                  </span>
+                </div>
+                <label>
+                  明細ID
+                  <input
+                    inputMode="decimal"
+                    value={newDetailForm.detailNumber}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        detailNumber: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  区分
+                  <input
+                    value={newDetailForm.materialCategory}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        materialCategory: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  名称（必須）
+                  <input
+                    value={newDetailForm.name}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        name: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  摘要（上）
+                  <input
+                    value={newDetailForm.descriptionUpper}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        descriptionUpper: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  摘要（下）
+                  <input
+                    value={newDetailForm.descriptionLower}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        descriptionLower: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  単位
+                  <PickInput
+                    entries={unitEntries}
+                    halfWidth
+                    value={newDetailForm.unit}
+                    title="単位を入力するか、単位マスターから選びます"
+                    onCommit={(text) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        unit: resolveMasterName(units, text),
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  備考（上）
+                  <input
+                    value={newDetailForm.remarksUpper}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        remarksUpper: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  備考（下）
+                  <input
+                    value={newDetailForm.remarksLower}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        remarksLower: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <label className="wide">
+                  仕上・下地摘要
+                  <input
+                    value={newDetailForm.estimateDisplay}
+                    onChange={(event) =>
+                      setNewDetailForm((current) => ({
+                        ...current,
+                        estimateDisplay: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <div className="actions">
+                  <button
+                    type="button"
+                    disabled={addDetailDisabled}
+                    onClick={() => void addNewDetailToSets()}
+                  >
+                    登録して足す
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
