@@ -451,6 +451,8 @@ describe("集計処理", () => {
       runId: before.run.id,
       masterKey: selectedPb.masterKey,
       detailId: addedDetail.id,
+      partNumber: 17,
+      partName: "壁",
       coefficient: 0.5,
     };
 
@@ -492,18 +494,30 @@ describe("集計処理", () => {
         "胴縁",
       ]);
       expect(set?.details[1]?.descriptionLower).toBe("○○面");
-      expect(set?.details[2]?.coefficient).toBe(0.5);
+      expect(set?.details[2]).toMatchObject({
+        partNumber: 17,
+        partName: "壁",
+        coefficient: 0.5,
+      });
       expect(set?.lines.map((line) => line.formulaA)).toEqual(["FA", "FA", ""]);
       expect(set?.assemblyId).toBe(beforeAssemblyIds[index]);
     });
     expect(
       JSON.parse(getRoomSheet(db, roomWithoutPb).lowerJson) as CalcSet[],
     ).toEqual(noPbBefore);
-    expect(
-      listAssemblies(db, projectId)
-        .find((assembly) => assembly.id === unusedAssembly.id)
-        ?.items.map((item) => item.name),
-    ).toEqual(["クロスC", "PB", "胴縁"]);
+    const unusedAfter = listAssemblies(db, projectId).find(
+      (assembly) => assembly.id === unusedAssembly.id,
+    );
+    expect(unusedAfter?.items.map((item) => item.name)).toEqual([
+      "クロスC",
+      "PB",
+      "胴縁",
+    ]);
+    expect(unusedAfter?.items[2]).toMatchObject({
+      partNumber: 17,
+      partName: "壁",
+      coefficient: 0.5,
+    });
     expect(
       listAssemblies(db, null).find(
         (assembly) => assembly.id === basicAssembly.id,
@@ -704,7 +718,7 @@ describe("集計処理", () => {
         coefficient: 0.5,
       }),
     ).toThrow(
-      "明細ID 5.00 はもうこの工事の明細マスターにあります。一覧から選んでください",
+      "明細ID 5.00 はもうこの工事の明細マスターにあります。明細IDを変えてください",
     );
     expect(listDetails(db, 5, projectId)).toEqual(projectRowsBefore);
     expect(

@@ -127,9 +127,10 @@ table.aggregate td.in-range select {
 
 .aggregate-page .aggregate-add-detail-window {
   position: fixed;
-  right: 24px;
+  right: 12px;
   top: 90px;
-  width: 460px;
+  width: min(1000px, calc(100vw - 24px));
+  box-sizing: border-box;
   max-height: 70vh;
   overflow: auto;
   background: #fff;
@@ -148,119 +149,98 @@ table.aggregate td.in-range select {
   padding: 2px 0 4px;
 }
 
-.aggregate-page .aggregate-add-detail-options {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 4px 0;
-  font-size: 12px;
+.aggregate-page .aggregate-add-detail-table-wrap {
+  overflow-x: auto;
 }
 
-.aggregate-page .aggregate-add-detail-options label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.aggregate-page .aggregate-add-detail-options select {
-  min-width: 190px;
-}
-
-.aggregate-page .aggregate-add-detail-options input {
-  width: 8ch;
-  text-align: right;
-}
-
-.aggregate-page .aggregate-add-detail-list {
-  list-style: none;
-  margin: 4px 0;
-  padding: 0;
-  font-size: 12px;
-}
-
-.aggregate-page .aggregate-add-detail-list li {
-  display: grid;
-  grid-template-columns: 60px 80px 1fr 50px;
-  gap: 4px;
-  padding: 2px 4px;
-  border-bottom: 1px solid #eef2f7;
-  cursor: pointer;
-}
-
-.aggregate-page .aggregate-add-detail-list li:hover,
-.aggregate-page .aggregate-add-detail-list li:focus {
-  background: #e0ecff;
-  outline: none;
-}
-
-.aggregate-page .aggregate-add-detail-list li.empty {
-  display: block;
-  color: #64748b;
-  cursor: default;
-}
-
-.aggregate-page .aggregate-add-detail-window .note {
-  font-size: 11px;
-  color: #475569;
-  margin: 4px 0 0;
-}
-
-.aggregate-page .aggregate-add-detail-new {
-  border-top: 1px solid #c9ced6;
-  margin-top: 6px;
-  padding-top: 5px;
-}
-
-.aggregate-page .aggregate-add-detail-new > button,
-.aggregate-page .aggregate-add-detail-form button {
-  font-size: 12px;
-}
-
-.aggregate-page .aggregate-add-detail-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px 8px;
-  margin-top: 6px;
-}
-
-.aggregate-page .aggregate-add-detail-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+.aggregate-page table.aggregate-add-detail-table {
+  width: 100%;
+  min-width: 944px;
+  table-layout: fixed;
+  border-collapse: collapse;
   font-size: 11px;
 }
 
-.aggregate-page .aggregate-add-detail-form input {
+.aggregate-page .aggregate-add-detail-table th,
+.aggregate-page .aggregate-add-detail-table td {
+  border: 1px solid #cbd5e1;
+  padding: 3px;
+  vertical-align: middle;
+}
+
+.aggregate-page .aggregate-add-detail-table th {
+  background: #f1f5f9;
+  white-space: nowrap;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(1) {
+  width: 66px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(2) {
+  width: 72px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(3) {
+  width: 68px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(4) {
+  width: 72px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(5) {
+  width: 135px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(6) {
+  width: 155px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(7) {
+  width: 54px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(8) {
+  width: 130px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(9) {
+  width: 120px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(10) {
+  width: 72px;
+}
+
+.aggregate-page .aggregate-add-detail-table input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   font-size: 12px;
 }
 
-.aggregate-page .aggregate-add-detail-form .part-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: end;
-  gap: 5px;
-  font-size: 11px;
-}
-
-.aggregate-page .aggregate-add-detail-form .resolved-part {
-  padding-bottom: 4px;
+.aggregate-page .aggregate-add-detail-table td.resolved-part {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.aggregate-page .aggregate-add-detail-form .wide,
-.aggregate-page .aggregate-add-detail-form .actions {
-  grid-column: 1 / -1;
-}
-
-.aggregate-page .aggregate-add-detail-form .actions {
+.aggregate-page .aggregate-add-detail-actions {
   display: flex;
   justify-content: flex-end;
+  margin-top: 5px;
+}
+
+.aggregate-page .aggregate-add-detail-actions button {
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-window .note {
+  font-size: 11px;
+  color: #475569;
+  margin: 4px 0 0;
+  white-space: nowrap;
 }
 
 /* 左端の工種科目ボタン。押すとその科目の先頭明細へ飛ぶ */

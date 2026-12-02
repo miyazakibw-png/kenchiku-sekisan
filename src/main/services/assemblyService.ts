@@ -620,7 +620,7 @@ export function addDetailToSets(
         .get();
       if (duplicate)
         throw new Error(
-          `明細ID ${normalizedNumber.toFixed(2)} はもうこの工事の明細マスターにあります。一覧から選んでください`,
+          `明細ID ${normalizedNumber.toFixed(2)} はもうこの工事の明細マスターにあります。明細IDを変えてください`,
         );
     }
     detailId = addProjectDetail(db, request.projectId, input).id;
@@ -642,12 +642,10 @@ export function addDetailToSets(
   const addedItem = {
     ...buildItemFromDetail(db, detailId),
     coefficient: request.coefficient,
-    ...(hasNewDetail
-      ? {
-          partNumber: request.partNumber ?? null,
-          partName: request.partName ?? "",
-        }
+    ...(request.partNumber !== undefined
+      ? { partNumber: request.partNumber }
       : {}),
+    ...(request.partName !== undefined ? { partName: request.partName } : {}),
   };
   const addedAssemblyItem = {
     ...addedItem,

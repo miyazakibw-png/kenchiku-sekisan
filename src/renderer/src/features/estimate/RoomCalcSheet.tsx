@@ -83,10 +83,8 @@ import { getCalcClip, setCalcClip } from "./calcClipboardStore";
 import { focusCell } from "../grid/focusCell";
 import { writeClipboard } from "../grid/writeClipboard";
 import { useColumnWidths } from "../../hooks/useColumnWidths";
-import PickInput, {
-  type PickColumn,
-  type PickEntry,
-} from "../../components/PickInput";
+import PickInput, { type PickEntry } from "../../components/PickInput";
+import { DETAIL_PICK_COLUMNS } from "./detailPickColumns";
 import type { CalcFocus } from "@shared/calcWindow";
 import { assemblyHead, assemblyItemSubjectId } from "@shared/assemblyItem";
 import { fillRoomName } from "../../../../core/room/roomPartName";
@@ -99,15 +97,6 @@ export interface CalcDetailJump {
   detailId: CalcDetail["id"];
   tick: number;
 }
-
-const DETAIL_PICK_COLUMNS: PickColumn[] = [
-  { label: "部位ID", width: 44, className: "no" },
-  { label: "番号", width: 52, className: "no" },
-  { label: "部位名／名称", width: 170 },
-  { label: "摘要", width: 170 },
-  { label: "単位", width: 40, className: "unit" },
-  { label: "備考", width: 110 },
-];
 
 interface Props {
   sets: CalcSet[];
