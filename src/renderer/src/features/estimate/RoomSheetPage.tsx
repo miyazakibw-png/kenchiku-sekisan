@@ -119,6 +119,8 @@ import RoomCalcSheet, {
   type CalcDetailJump,
   type CalcFocus,
 } from "./RoomCalcSheet";
+import PickInput from "../../components/PickInput";
+import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import { computeFitting } from "../../../../core/fittings/fitting";
 import { evaluateFormula } from "../../../../core/formula/evaluate";
 import {
@@ -1264,6 +1266,10 @@ export default function RoomSheetPage({
         };
       }),
     [fittings, roomFittings],
+  );
+  const fittingPickOptions = useMemo(
+    () => fittingPickEntries(fittings),
+    [fittings],
   );
 
   const ceilingResult = useMemo(
@@ -4845,22 +4851,43 @@ export default function RoomSheetPage({
                 <tr key={item.id} className={unknown ? "unknown" : ""}>
                   <td className="symbol">
                     <div className={printMode ? undefined : "with-curve-wall"}>
-                      <input
-                        list="room-fitting-symbols"
-                        data-room-fitting-id={item.id}
-                        onMouseDown={selectWholeOnFirstClick}
-                        onFocus={(e) => e.currentTarget.select()}
-                        defaultValue={item.symbol}
-                        onBlur={(e) =>
-                          setRoomFittings((current) =>
-                            current.map((each) =>
-                              each.id === item.id
-                                ? { ...each, symbol: e.target.value.trim() }
-                                : each,
-                            ),
-                          )
-                        }
-                      />
+                      {printMode ? (
+                        <input
+                          data-room-fitting-id={item.id}
+                          onMouseDown={selectWholeOnFirstClick}
+                          onFocus={(e) => e.currentTarget.select()}
+                          defaultValue={item.symbol}
+                          onBlur={(e) =>
+                            setRoomFittings((current) =>
+                              current.map((each) =>
+                                each.id === item.id
+                                  ? { ...each, symbol: e.target.value.trim() }
+                                  : each,
+                              ),
+                            )
+                          }
+                        />
+                      ) : (
+                        <PickInput
+                          entries={fittingPickOptions}
+                          halfWidth
+                          popupColumns={FITTING_PICK_COLUMNS}
+                          dataAttrs={{
+                            "data-room-fitting-id": String(item.id),
+                          }}
+                          value={item.symbol}
+                          commitOnBlur
+                          onCommit={(text) =>
+                            setRoomFittings((current) =>
+                              current.map((each) =>
+                                each.id === item.id
+                                  ? { ...each, symbol: text.trim() }
+                                  : each,
+                              ),
+                            )
+                          }
+                        />
+                      )}
                       {!printMode && (
                         <label
                           className="curve-wall"
@@ -4990,15 +5017,17 @@ export default function RoomSheetPage({
               }}
             >
               <td className="symbol">
-                <input
-                  list="room-fitting-symbols"
+                <PickInput
+                  entries={fittingPickOptions}
+                  halfWidth
+                  popupColumns={FITTING_PICK_COLUMNS}
                   value={newFitting.symbol}
                   placeholder="記号"
-                  onChange={(e) =>
-                    setNewFitting({ ...newFitting, symbol: e.target.value })
+                  onCommit={(symbol) =>
+                    setNewFitting({ ...newFitting, symbol })
                   }
-                  onKeyDown={(e) =>
-                    e.key === "Enter" && void commitNewFitting()
+                  onKeyDown={(event) =>
+                    event.key === "Enter" && void commitNewFitting()
                   }
                 />
               </td>
@@ -5063,11 +5092,6 @@ export default function RoomSheetPage({
             </tr>
           </tbody>
         </table>
-        <datalist id="room-fitting-symbols">
-          {fittings.map((fitting) => (
-            <option key={fitting.id} value={fitting.symbol} />
-          ))}
-        </datalist>
         <p className="note">
           いちばん下の空行に、記号・数・W・H・腰高をそのまま書き込めます（記号は一覧から選ぶこともできます）。建具表に無い記号は建具表へ登録し、W・H・腰高を打ち替えると建具表にも反映します。上段の建具は壁面積・巾木長さから自動で差し引きます。下段の計算式で使う建具記号（&lt;AW1&gt;
           など）は、ここに書かなくても建具表から数量を引用します。

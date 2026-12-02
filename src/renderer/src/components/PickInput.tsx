@@ -1,4 +1,8 @@
-import { useRef, useState } from "react";
+import {
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { writeClipboard } from "../features/grid/writeClipboard";
 import { pickListHeight } from "./pickListSize";
@@ -48,6 +52,7 @@ export function PickInput({
   dataAttrs,
   onCommit,
   onFocus,
+  onKeyDown,
 }: {
   value: string;
   listId?: string;
@@ -77,6 +82,7 @@ export function PickInput({
   /** picked＝一覧の行をクリックして選んだとき（同じ値でも呼び直したいときに使う） */
   onCommit: (text: string, picked?: boolean) => void;
   onFocus?: () => void;
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
 }): JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [box, setBox] = useState<{
@@ -205,9 +211,12 @@ export function PickInput({
             return;
           }
           // 空のときに Delete・BackSpace を押すと、入っている値を消します
-          if (e.key !== "Delete" && e.key !== "Backspace") return;
-          if ((editing ?? value) !== "") return;
-          onCommit("");
+          if (
+            (e.key === "Delete" || e.key === "Backspace") &&
+            (editing ?? value) === ""
+          )
+            onCommit("");
+          onKeyDown?.(e);
         }}
         onBlur={() => {
           const text = editing;

@@ -72,6 +72,8 @@ import RoomCalcSheet, {
   type CalcDetailJump,
   type CalcFocus,
 } from "./RoomCalcSheet";
+import PickInput from "../../components/PickInput";
+import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import DrawingSourcePicker from "./DrawingSourcePicker";
 import SheetCopyPicker from "./SheetCopyPicker";
 import { pdfPageImage } from "./pdfPage";
@@ -736,6 +738,10 @@ export default function FrameSheetPage({
         };
       }),
     [fittings, frameFittings],
+  );
+  const fittingPickOptions = useMemo(
+    () => fittingPickEntries(fittings),
+    [fittings],
   );
 
   const quantities = useMemo(
@@ -4351,15 +4357,18 @@ export default function FrameSheetPage({
                 return (
                   <tr key={item.id}>
                     <td>
-                      <input
-                        list="frame-fitting-symbols"
-                        defaultValue={item.symbol}
+                      <PickInput
+                        entries={fittingPickOptions}
+                        halfWidth
+                        popupColumns={FITTING_PICK_COLUMNS}
+                        value={item.symbol}
+                        commitOnBlur
                         onFocus={pushDiagram}
-                        onBlur={(e) =>
+                        onCommit={(text) =>
                           setFrameFittings((current) =>
                             current.map((each) =>
                               each.id === item.id
-                                ? { ...each, symbol: e.target.value.trim() }
+                                ? { ...each, symbol: text.trim() }
                                 : each,
                             ),
                           )
@@ -4444,11 +4453,6 @@ export default function FrameSheetPage({
               })}
             </tbody>
           </table>
-          <datalist id="frame-fitting-symbols">
-            {fittings.map((fitting) => (
-              <option key={fitting.id} value={fitting.symbol} />
-            ))}
-          </datalist>
           <p className="note">
             開口部補強は
             ①ドア類＝W＋施工高さ×2／②窓類＝W×2＋施工高さ×2／③窓＋ドア等＝W×2−巾木差し引き＋施工高さ×2＋腰高×2
