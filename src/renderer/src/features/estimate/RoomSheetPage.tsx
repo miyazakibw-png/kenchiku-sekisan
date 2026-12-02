@@ -114,10 +114,7 @@ import {
   trimEmptySets,
   type CalcSet,
 } from "../../../../core/room/calcSheet";
-import {
-  frameArcApex,
-  frameLinePath,
-} from "../../../../core/frame/frame";
+import { frameArcApex, frameLinePath } from "../../../../core/frame/frame";
 import RoomCalcSheet, {
   type CalcDetailJump,
   type CalcFocus,
@@ -580,9 +577,7 @@ export default function RoomSheetPage({
    * 天井伏図まわりの入力欄を計算書と同じくEnter・矢印キーで移動する。
    * Enter＝右（Shift+Enter＝左）、←→＝文字カーソルが端のとき隣の欄、↑↓＝表の同じ列の上下
    */
-  const onCeilingKeyDown = (
-    e: ReactKeyboardEvent<HTMLElement>,
-  ): void => {
+  const onCeilingKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
     const el = e.target;
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement))
       return;
@@ -658,15 +653,19 @@ export default function RoomSheetPage({
       const table = el.closest("table");
       if (tr === null || table === null) return;
       const rows = Array.from(table.querySelectorAll("tr"));
-      const targetRow = rows[rows.indexOf(tr) + (e.key === "ArrowDown" ? 1 : -1)];
+      const targetRow =
+        rows[rows.indexOf(tr) + (e.key === "ArrowDown" ? 1 : -1)];
       if (targetRow === undefined) return;
       const col = Array.from(
         tr.querySelectorAll<HTMLInputElement | HTMLSelectElement>(FIELDS),
       ).indexOf(el);
       const targetFields = Array.from(
-        targetRow.querySelectorAll<HTMLInputElement | HTMLSelectElement>(FIELDS),
+        targetRow.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+          FIELDS,
+        ),
       );
-      const next = targetFields[Math.min(Math.max(col, 0), targetFields.length - 1)];
+      const next =
+        targetFields[Math.min(Math.max(col, 0), targetFields.length - 1)];
       if (next !== undefined) focus(next);
     }
   };
@@ -1112,9 +1111,7 @@ export default function RoomSheetPage({
     // 同じ図面の縮尺を変えたときは、図形が原点起点なので図面の置き場所も原点中心に
     // 同じ倍率で伸び縮みさせる（左上固定のままだと図形・なぞった線と元図がずれる）
     const k =
-      current.image === trace.image &&
-      mppChanged &&
-      current.metersPerPixel > 0
+      current.image === trace.image && mppChanged && current.metersPerPixel > 0
         ? trace.metersPerPixel / current.metersPerPixel
         : 0;
     const next: TraceUnderlay = {
@@ -1212,11 +1209,7 @@ export default function RoomSheetPage({
       return;
     }
     if (underlayScale === null) return;
-    if (
-      !canvasMeasured ||
-      canvasSize <= 0 ||
-      underlayTool.mode === "move"
-    ) {
+    if (!canvasMeasured || canvasSize <= 0 || underlayTool.mode === "move") {
       return;
     }
     previousCanvasSizeRef.current = canvasSize;
@@ -1267,6 +1260,7 @@ export default function RoomSheetPage({
           area: computed?.area ?? null,
           baseboardDeduction: computed?.baseboardDeduction ?? null,
           edgeId: item.edgeId,
+          curveWall: item.curveWall === true,
         };
       }),
     [fittings, roomFittings],
@@ -2339,24 +2333,21 @@ export default function RoomSheetPage({
     });
   }, []);
 
-  const moveRoomFitting = useCallback(
-    (index: number, offset: number): void => {
-      setRoomFittings((current) => {
-        const target = index + offset;
-        if (
-          index < 0 ||
-          index >= current.length ||
-          target < 0 ||
-          target >= current.length
-        )
-          return current;
-        const next = [...current];
-        [next[index], next[target]] = [next[target], next[index]];
-        return next;
-      });
-    },
-    [],
-  );
+  const moveRoomFitting = useCallback((index: number, offset: number): void => {
+    setRoomFittings((current) => {
+      const target = index + offset;
+      if (
+        index < 0 ||
+        index >= current.length ||
+        target < 0 ||
+        target >= current.length
+      )
+        return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }, []);
 
   /**
    * 表のいちばん下の空行に書いた建具を、この部屋へ足す。
@@ -2907,9 +2898,7 @@ export default function RoomSheetPage({
   };
 
   /** 種別の選び中に図を四角く囲み始める（囲んだ中に両端の入る線をまとめて選ぶ） */
-  const startKindBox = (
-    event: React.PointerEvent<SVGSVGElement>,
-  ): void => {
+  const startKindBox = (event: React.PointerEvent<SVGSVGElement>): void => {
     // そのままだとドラッグが文字の選択になって寸法の字が選ばれて見える
     event.preventDefault();
     const point = svgPoint(event);
@@ -2926,10 +2915,7 @@ export default function RoomSheetPage({
     setKindBox((current) => {
       if (current === null) return current;
       if (!kindBoxMovedRef.current) {
-        const span = Math.hypot(
-          point.x - current.x1,
-          point.y - current.y1,
-        );
+        const span = Math.hypot(point.x - current.x1, point.y - current.y1);
         if (span < cornerRadius * 0.5) return current;
         kindBoxMovedRef.current = true;
       }
@@ -4713,8 +4699,7 @@ export default function RoomSheetPage({
                         onBlur={(e) => {
                           const value = textToNumber(e.target.value);
                           const size = value === null ? null : Math.abs(value);
-                          const isIn =
-                            ((line.bulge ?? 0) < 0) !== shapeReversed;
+                          const isIn = (line.bulge ?? 0) < 0 !== shapeReversed;
                           applyShape(
                             updateEdge(shape, line.id, {
                               bulge:
@@ -4725,9 +4710,7 @@ export default function RoomSheetPage({
                       />
                       <select
                         value={
-                          ((line.bulge ?? 0) < 0) !== shapeReversed
-                            ? "in"
-                            : "out"
+                          (line.bulge ?? 0) < 0 !== shapeReversed ? "in" : "out"
                         }
                         title="ふくらむ向き（外＝部屋の外側へ／内＝部屋の内側へ凹む）"
                         onChange={(e) => {
@@ -4857,27 +4840,49 @@ export default function RoomSheetPage({
                 (fitting) => fitting.symbol === item.symbol,
               );
               const computed = master ? computeFitting(master) : null;
-              const unknown =
-                item.symbol.trim() !== "" && master === undefined;
+              const unknown = item.symbol.trim() !== "" && master === undefined;
               return (
                 <tr key={item.id} className={unknown ? "unknown" : ""}>
                   <td className="symbol">
-                    <input
-                      list="room-fitting-symbols"
-                      data-room-fitting-id={item.id}
-                      onMouseDown={selectWholeOnFirstClick}
-                      onFocus={(e) => e.currentTarget.select()}
-                      defaultValue={item.symbol}
-                      onBlur={(e) =>
-                        setRoomFittings((current) =>
-                          current.map((each) =>
-                            each.id === item.id
-                              ? { ...each, symbol: e.target.value.trim() }
-                              : each,
-                          ),
-                        )
-                      }
-                    />
+                    <div className={printMode ? undefined : "with-curve-wall"}>
+                      <input
+                        list="room-fitting-symbols"
+                        data-room-fitting-id={item.id}
+                        onMouseDown={selectWholeOnFirstClick}
+                        onFocus={(e) => e.currentTarget.select()}
+                        defaultValue={item.symbol}
+                        onBlur={(e) =>
+                          setRoomFittings((current) =>
+                            current.map((each) =>
+                              each.id === item.id
+                                ? { ...each, symbol: e.target.value.trim() }
+                                : each,
+                            ),
+                          )
+                        }
+                      />
+                      {!printMode && (
+                        <label
+                          className="curve-wall"
+                          title="曲面壁（RWA・RHL）から差し引く"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={item.curveWall === true}
+                            onChange={(e) =>
+                              setRoomFittings((current) =>
+                                current.map((each) =>
+                                  each.id === item.id
+                                    ? { ...each, curveWall: e.target.checked }
+                                    : each,
+                                ),
+                              )
+                            }
+                          />
+                          R壁
+                        </label>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <input
@@ -5135,7 +5140,9 @@ export default function RoomSheetPage({
                           ? added.width
                           : (textToNumber(w) ?? added.width),
                       height:
-                        h === "" ? added.height : (textToNumber(h) ?? added.height),
+                        h === ""
+                          ? added.height
+                          : (textToNumber(h) ?? added.height),
                     };
                     changeCeiling((current) => [...current, next]);
                     setPickedCeiling(next.id);

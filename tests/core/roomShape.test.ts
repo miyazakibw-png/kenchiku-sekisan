@@ -621,6 +621,112 @@ describe("部屋形状（単線図）", () => {
     expect(order.indexOf("RWA")).toBe(order.indexOf("WA") + 1);
   });
 
+  it("R壁の建具は曲面壁があるとRWA・RHLから引き、WA・HLは変えない", () => {
+    const shape = {
+      edges: [
+        edge("E", 4),
+        edge("S", 3),
+        { ...edge("W", 4, "curve"), bulge: 0.5 },
+        edge("N", 3),
+      ],
+    };
+    const solved = solveShape(shape);
+    const plain = roomQuantities(solved, 2.5);
+    const fittings = [
+      {
+        symbol: "AW1",
+        multiplier: 2,
+        area: 1,
+        baseboardDeduction: 0.4,
+        edgeId: null,
+        curveWall: true,
+      },
+    ];
+    const quantities = roomQuantities(solved, 2.5, fittings);
+    const symbols = roomSymbols(solved, 2.5, fittings);
+
+    expect(quantities.wallArea).toBe(plain.wallArea);
+    expect(quantities.baseboardLength).toBe(plain.baseboardLength);
+    expect(quantities.curveArea).toBe(plain.curveArea! - 2);
+    expect(quantities.curveLength).toBe(3.36);
+    expect(symbols.find((row) => row.symbol === "DA")?.value).toBe(2);
+    expect(symbols.find((row) => row.symbol === "DL")?.value).toBe(0.8);
+  });
+
+  it("R壁を指定しない建具は曲面壁があってもWA・HLから引く", () => {
+    const shape = {
+      edges: [
+        edge("E", 4),
+        edge("S", 3),
+        { ...edge("W", 4, "curve"), bulge: 0.5 },
+        edge("N", 3),
+      ],
+    };
+    const solved = solveShape(shape);
+    const plain = roomQuantities(solved, 2.5);
+    const fittings = [
+      {
+        symbol: "AW1",
+        multiplier: 2,
+        area: 1,
+        baseboardDeduction: 0.4,
+        edgeId: null,
+        curveWall: false,
+      },
+    ];
+    const quantities = roomQuantities(solved, 2.5, fittings);
+
+    expect(quantities.wallArea).toBe(plain.wallArea! - 2);
+    expect(quantities.baseboardLength).toBe(plain.baseboardLength! - 0.8);
+  });
+
+  it("曲面壁がない部屋のR壁建具はWA・HLから引く", () => {
+    const solved = solveShape(rectangleShape(4, 3));
+    const fittings = [
+      {
+        symbol: "AW1",
+        multiplier: 2,
+        area: 1,
+        baseboardDeduction: 0.4,
+        edgeId: null,
+        curveWall: true,
+      },
+    ];
+    const quantities = roomQuantities(solved, 2.5, fittings);
+
+    expect(quantities.wallArea).toBe(33);
+    expect(quantities.baseboardLength).toBe(13.2);
+  });
+
+  it("曲面辺に付いたR壁建具は二重に差し引かない", () => {
+    const shape = {
+      edges: [
+        edge("E", 4),
+        edge("S", 3),
+        { ...edge("W", 4, "curve"), bulge: 0.5 },
+        edge("N", 3),
+      ],
+    };
+    const solved = solveShape(shape);
+    const plain = roomQuantities(solved, 2.5);
+    const fittings = [
+      {
+        symbol: "AW1",
+        multiplier: 1,
+        area: 1,
+        baseboardDeduction: 0.4,
+        edgeId: solved.edges[2].id,
+        curveWall: true,
+      },
+    ];
+    const quantities = roomQuantities(solved, 2.5, fittings);
+
+    expect(quantities.wallArea).toBe(plain.wallArea);
+    expect(quantities.baseboardLength).toBe(plain.baseboardLength);
+    expect(quantities.curveArea).toBe(plain.curveArea! - 1);
+    expect(quantities.curveLength).toBe(3.76);
+  });
+
   it("Ｒ壁のふくらみは床面積に入る（半円・5/8の円・内側・Ｒ開口）", () => {
     // 弦2・矢1の半円（r=1）：床面積 = 4 + π/2
     const semicircle = {

@@ -155,6 +155,7 @@ interface RoomFittingInput {
   symbol: string;
   multiplier: number;
   edgeId: string | null;
+  curveWall?: boolean;
 }
 
 interface FrameFittingInput {
@@ -727,6 +728,7 @@ function evaluateRowSheets(
         area: computed?.area ?? null,
         baseboardDeduction: computed?.baseboardDeduction ?? null,
         edgeId: item.edgeId,
+        curveWall: item.curveWall === true,
       };
     });
     // 天井高さは部位別入力表の行の値を優先する（計算書のコピーで古い高さが残ることへの備え）

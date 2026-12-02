@@ -1042,6 +1042,8 @@ export interface RoomFitting {
   baseboardDeduction: number | null;
   /** どの壁の建具か（数量根拠の追跡用。未指定は合計からだけ差し引く） */
   edgeId: string | null;
+  /** 曲面壁（RWA・RHL）から差し引く */
+  curveWall?: boolean;
 }
 
 export interface FittingTotals {
@@ -1158,15 +1160,17 @@ export function roomQuantities(
   // 部屋の中の独立柱は、周長を柱として数える（柱長さ・柱面積・巾木・廻り縁に足す）
   const column = round2(totals.column + free.perimeter);
   // 曲面壁の分は直線の壁から分けて出す（WA/HL は直線の壁だけ、RWA/RHL が曲面）
+  const curveEdgeIds = new Set<string>();
   let curveMeasured = 0;
-  const curveFitting: FittingTotals = { area: 0, baseboard: 0 };
   for (const row of solved.edges) {
     if (row.kind !== "curve" || row.measured === null) continue;
+    curveEdgeIds.add(row.id);
     curveMeasured += row.measured;
-    const onCurve = fittingTotals(fittings, row.id);
-    curveFitting.area += onCurve.area;
-    curveFitting.baseboard += onCurve.baseboard;
   }
+  const onCurve = (fitting: RoomFitting): boolean =>
+    (fitting.edgeId !== null && curveEdgeIds.has(fitting.edgeId)) ||
+    (fitting.curveWall === true && curveEdgeIds.size > 0);
+  const curveFitting = fittingTotals(fittings.filter(onCurve));
   curveMeasured = round2(curveMeasured);
   const wallEdgesArea = edgeArea(solved, "wall", height, edgeHeights);
   const curveEdgesArea = edgeArea(solved, "curve", height, edgeHeights);

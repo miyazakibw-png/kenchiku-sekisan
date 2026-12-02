@@ -364,6 +364,8 @@ export interface RoomSheetFitting {
   multiplier: number;
   /** 取り付く壁の辺ID（未指定は合計からだけ差し引く） */
   edgeId: string | null;
+  /** 曲面壁（RWA・RHL）から差し引く */
+  curveWall?: boolean;
 }
 
 export type SaveRoomSheetRequest = Omit<
