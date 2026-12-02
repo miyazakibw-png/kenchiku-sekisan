@@ -11,8 +11,11 @@ import {
   projectPitSheets,
   projectRoomFinishes,
   projectRoomSheets,
+  projectAggregateDetails,
 } from "../db/schema";
 import type {
+  AddDetailToSetsRequest,
+  AddDetailToSetsResult,
   AssemblyItem,
   AssemblyMasterOptions,
   AssemblyScope,
@@ -25,11 +28,13 @@ import { assemblyHead, assemblyItemSubjectId } from "../../shared/assemblyItem";
 import { assemblySignature } from "../../shared/assemblySignature";
 import type { CalcDetail, CalcLine, CalcSet } from "../../core/room/calcSheet";
 import {
+  addSetRow,
   calcDetail,
   calcLine,
   isEmptyDetail,
   normalizeSets,
   syncLines,
+  withAutoEstimateDisplay,
 } from "../../core/room/calcSheet";
 import {
   changedFieldsOf,
@@ -345,6 +350,24 @@ type ProjectSheetRecord = {
   lowerJson: string;
 };
 
+function projectSheetTableForSource(
+  sourceKind: string,
+): ProjectSheetTable | null {
+  switch (sourceKind) {
+    case "room":
+      return projectRoomSheets;
+    case "frame":
+      return projectFrameSheets;
+    case "general":
+      return projectGeneralSheets;
+    case "pit":
+    case "area":
+      return projectPitSheets;
+    default:
+      return null;
+  }
+}
+
 /** 集計の evaluateRowSheets と同じ行・計算書だけを対象にする */
 function liveSheets(
   db: AppDatabase,
@@ -430,6 +453,244 @@ function toCalcDetail(
     coefficient: item.coefficient,
     note: item.note === true,
   });
+}
+
+function rawContentKey(value: {
+  subjectId: number | null;
+  materialCategory: string;
+  partNumber: number | null;
+  partName: string;
+  detailNumber: number | null;
+  name: string;
+  descriptionUpper: string;
+  descriptionLower: string;
+  unit: string;
+  remarksUpper: string;
+  remarksLower: string;
+  estimateDisplay: string;
+}): string {
+  return JSON.stringify([
+    value.subjectId,
+    value.materialCategory.trim(),
+    value.partNumber,
+    value.partName.trim(),
+    value.detailNumber,
+    value.name.trim(),
+    value.descriptionUpper.trim(),
+    value.descriptionLower.trim(),
+    value.unit.trim(),
+    value.remarksUpper.trim(),
+    value.remarksLower.trim(),
+    value.estimateDisplay.trim(),
+  ]);
+}
+
+function hasSameFollowingDetail(
+  following:
+    | Pick<CalcDetail, "sourceDetailId" | "name" | "unit">
+    | Pick<AssemblyItem, "sourceDetailId" | "name" | "unit">,
+  added: Pick<AssemblyItem, "sourceDetailId" | "name" | "unit">,
+): boolean {
+  if (following.sourceDetailId !== null && added.sourceDetailId !== null)
+    return following.sourceDetailId === added.sourceDetailId;
+  return (
+    following.name.trim() === added.name.trim() &&
+    following.unit.trim() === added.unit.trim()
+  );
+}
+
+/**
+ * 集計で選んだ計算書明細の直下へ、同じ明細を使う全セットに追加明細を入れる。
+ * 計算書と工事専用セットだけを対象にし、基本セットや他の集計ソースは変更しない。
+ */
+export function addDetailToSets(
+  db: AppDatabase,
+  request: AddDetailToSetsRequest,
+): Pick<AddDetailToSetsResult, "sheetSets" | "assemblies" | "skipped"> {
+  const masterDetail = db
+    .select()
+    .from(mDetails)
+    .where(eq(mDetails.id, request.detailId))
+    .get();
+  if (
+    !masterDetail ||
+    masterDetail.scope !== "project" ||
+    masterDetail.projectId !== request.projectId
+  )
+    throw new Error("工事マスターの明細を選んでください");
+  if (!Number.isFinite(request.coefficient))
+    throw new Error("掛け率を数字で入力してください");
+
+  const targetDetails = db
+    .select()
+    .from(projectAggregateDetails)
+    .where(
+      and(
+        eq(projectAggregateDetails.runId, request.runId),
+        eq(projectAggregateDetails.masterKey, request.masterKey),
+      ),
+    )
+    .all();
+  const keys = new Set<string>();
+  const tracedSheets = new Map<
+    string,
+    { table: ProjectSheetTable; sheet: ProjectSheetRecord } | null
+  >();
+
+  targetDetails.forEach((row) => {
+    if (
+      row.estimateRowId === null ||
+      !["room", "frame", "general", "pit", "area"].includes(row.sourceKind)
+    )
+      return;
+    const trace = row.traceId.split(":");
+    if (
+      trace.length !== 3 ||
+      Number(trace[0]) !== row.estimateRowId ||
+      trace[1] === "" ||
+      trace[2] === ""
+    )
+      return;
+
+    const table = projectSheetTableForSource(row.sourceKind);
+    if (!table) return;
+    const sheetKey = `${row.sourceKind}:${row.estimateRowId}`;
+    if (!tracedSheets.has(sheetKey)) {
+      const sheet = db
+        .select()
+        .from(table)
+        .where(
+          and(
+            eq(table.projectId, request.projectId),
+            eq(table.estimateRowId, row.estimateRowId),
+          ),
+        )
+        .get();
+      tracedSheets.set(
+        sheetKey,
+        sheet
+          ? {
+              table,
+              sheet: {
+                id: sheet.id,
+                estimateRowId: sheet.estimateRowId,
+                lowerJson: sheet.lowerJson,
+              },
+            }
+          : null,
+      );
+    }
+    const located = tracedSheets.get(sheetKey);
+    if (!located) return;
+    const set = parseSets(located.sheet.lowerJson).find(
+      (item) => item.id === trace[1],
+    );
+    const detail = set?.details.find((item) => item.id === trace[2]);
+    if (!detail || detail.note === true) return;
+    keys.add(rawContentKey(detail));
+  });
+
+  if (keys.size === 0)
+    throw new Error(
+      "計算書のセットにある明細ではありません（転記入力表・雑金物・家具・手入力の行には足せません）",
+    );
+
+  const addedItem = {
+    ...buildItemFromDetail(db, request.detailId),
+    coefficient: request.coefficient,
+  };
+  const addedAssemblyItem = {
+    ...addedItem,
+    estimateDisplay: withAutoEstimateDisplay(toCalcDetail(addedItem, undefined))
+      .estimateDisplay,
+  };
+  let sheetSets = 0;
+  let assemblies = 0;
+  let skipped = 0;
+
+  projectSheetTables().forEach((table) => {
+    db.select()
+      .from(table)
+      .where(eq(table.projectId, request.projectId))
+      .all()
+      .forEach((sheet) => {
+        const sets = parseSets(sheet.lowerJson);
+        let sheetChanged = false;
+        const nextSets = sets.map((set) => {
+          let nextSet = set;
+          let setChanged = false;
+          for (let index = set.details.length - 1; index >= 0; index -= 1) {
+            const detail = nextSet.details[index];
+            if (detail.note === true || !keys.has(rawContentKey(detail)))
+              continue;
+            const following = nextSet.details[index + 1];
+            if (following && hasSameFollowingDetail(following, addedItem)) {
+              skipped += 1;
+              continue;
+            }
+            nextSet = addSetRow(nextSet, index + 1);
+            nextSet.details[index + 1] = withAutoEstimateDisplay(
+              toCalcDetail(addedItem, undefined),
+            );
+            setChanged = true;
+          }
+          if (setChanged) {
+            sheetChanged = true;
+            sheetSets += 1;
+          }
+          return nextSet;
+        });
+        if (!sheetChanged) return;
+        db.update(table)
+          .set({
+            lowerJson: JSON.stringify(nextSets),
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(table.id, sheet.id))
+          .run();
+      });
+  });
+
+  listAssemblies(db, request.projectId)
+    .filter((assembly) => assembly.scope === "project")
+    .forEach((assembly) => {
+      let items = [...assembly.items];
+      let changed = false;
+      for (let index = assembly.items.length - 1; index >= 0; index -= 1) {
+        const item = items[index];
+        if (item.note === true) continue;
+        if (
+          !keys.has(
+            rawContentKey({
+              ...item,
+              subjectId: assemblyItemSubjectId(item),
+            }),
+          )
+        )
+          continue;
+        const following = items[index + 1];
+        if (following && hasSameFollowingDetail(following, addedAssemblyItem)) {
+          skipped += 1;
+          continue;
+        }
+        items.splice(index + 1, 0, { ...addedAssemblyItem });
+        changed = true;
+      }
+      if (!changed) return;
+      saveAssembly(db, {
+        id: assembly.id,
+        scope: "project",
+        projectId: request.projectId,
+        setPartNumber: assembly.setPartNumber,
+        setPartName: assembly.setPartName,
+        note: assembly.note,
+        items,
+        propagate: false,
+      });
+      assemblies += 1;
+    });
+
+  return { sheetSets, assemblies, skipped };
 }
 
 /** マスターの明細とつき合わせる行か（空行・科目なしの行はマスターに無い） */

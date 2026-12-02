@@ -15,6 +15,7 @@ import type {
   AggregateItemEdit,
   AggregateRun,
   AggregateView,
+  Detail,
   MasterOptions,
   ProjectSummary,
   Subject,
@@ -25,6 +26,7 @@ import {
 } from "../../../../core/aggregate/aggregate";
 import { displayQuantity } from "../../../../core/room/calcSheet";
 import { resolveMasterName } from "@shared/masters";
+import { ask } from "../common/askDialog";
 import PickInput, { type PickEntry } from "../../components/PickInput";
 import { useColumnWidths } from "../../hooks/useColumnWidths";
 import { focusCell } from "../grid/focusCell";
@@ -210,6 +212,13 @@ export default function AggregatePage({
   const [runs, setRuns] = useState<AggregateRun[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [units, setUnits] = useState<MasterOptions["units"]>([]);
+  const [addDetailPickerOpen, setAddDetailPickerOpen] = useState(false);
+  const [addDetailSubjectId, setAddDetailSubjectId] = useState<number | null>(
+    null,
+  );
+  const [addDetailMasters, setAddDetailMasters] = useState<Detail[]>([]);
+  const [addDetailCoefficient, setAddDetailCoefficient] = useState("1");
+  const [addingDetail, setAddingDetail] = useState(false);
   const [checking, setChecking] = useState(true);
   const [selected, setSelected] = useState<AggregateItem | null>(null);
   const [edits, setEdits] = useState<Record<string, AggregateItemEdit>>({});
@@ -272,6 +281,22 @@ export default function AggregatePage({
       await reload();
     })();
   }, [project.id, reload]);
+
+  useEffect(() => {
+    if (!addDetailPickerOpen || addDetailSubjectId === null) {
+      setAddDetailMasters([]);
+      return;
+    }
+    let current = true;
+    void window.sekisan
+      .listDetails(addDetailSubjectId, project.id)
+      .then((details) => {
+        if (current) setAddDetailMasters(details);
+      });
+    return () => {
+      current = false;
+    };
+  }, [addDetailPickerOpen, addDetailSubjectId, project.id]);
 
   const run = useCallback(async () => {
     const result = await window.sekisan.runAggregation(project.id);
@@ -478,6 +503,72 @@ export default function AggregatePage({
     [project.id, selected, view.run],
   );
 
+  const openAddDetailPicker = useCallback(() => {
+    if (selected === null) return;
+    const subjectId =
+      selected.subjectId !== null &&
+      subjects.some((subject) => subject.id === selected.subjectId)
+        ? selected.subjectId
+        : (subjects[0]?.id ?? null);
+    setAddDetailSubjectId(subjectId);
+    setAddDetailCoefficient("1");
+    setAddDetailPickerOpen(true);
+  }, [selected, subjects]);
+
+  const addPickedDetailToSets = useCallback(
+    async (detail: Detail) => {
+      if (selected === null || view.run === null || addingDetail) return;
+      const coefficient = Number(addDetailCoefficient);
+      if (addDetailCoefficient.trim() === "" || !Number.isFinite(coefficient)) {
+        setMessage("掛け率を数字で入力してください");
+        return;
+      }
+      setAddingDetail(true);
+      try {
+        const accepted = await ask(
+          `「${selected.name}」を使っているセット（計算書と工事のセット明細マスター）の、その明細のすぐ下に「${detail.name}」を足します。よろしいですか？`,
+        );
+        if (!accepted) return;
+        const result = await window.sekisan.addDetailToSets({
+          projectId: project.id,
+          runId: view.run.id,
+          masterKey: selected.masterKey,
+          detailId: detail.id,
+          coefficient,
+        });
+        setView(result.view);
+        setRuns(await window.sekisan.listAggregateRuns(project.id));
+        replaceEdits({});
+        setRawNums({});
+        markSaved({});
+        setSelected(null);
+        setCheckedKeys(new Set());
+        checkAnchorRef.current = null;
+        setAddDetailPickerOpen(false);
+        setMessage(
+          `計算書のセット${result.sheetSets}件・セット明細マスター${result.assemblies}件に「${detail.name}」を足しました（すでに入っていた${result.skipped}件は足していません）`,
+        );
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "セットに明細を足せませんでした",
+        );
+      } finally {
+        setAddingDetail(false);
+      }
+    },
+    [
+      addDetailCoefficient,
+      addingDetail,
+      markSaved,
+      project.id,
+      replaceEdits,
+      selected,
+      view.run,
+    ],
+  );
+
   /** 手で挿入した明細行の付け直し（次にクリックした明細へ付き替える） */
   const moveManual = useCallback(
     async (anchor: AggregateItem) => {
@@ -557,6 +648,20 @@ export default function AggregatePage({
         : "不要明細にしました（工種科目の最後にまとめ、内訳書へは飛ばしません）",
     );
   }, [project.id, selected]);
+
+  const viewingLatestRun = view.run !== null && view.run.id === runs[0]?.id;
+  const hasUnsavedEdits = Object.keys(edits).length > 0;
+  const addDetailTitle = hasUnsavedEdits
+    ? "先に💾 修正を保存してください。選んだ明細を使っている全部のセット（計算書・工事のセット明細マスター）に、その明細のすぐ下へ別の明細を足します。数量はセットの累計×掛け率です"
+    : "選んだ明細を使っている全部のセット（計算書・工事のセット明細マスター）に、その明細のすぐ下へ別の明細を足します。数量はセットの累計×掛け率です";
+  const addDetailDisabled =
+    selected === null ||
+    selected.manual ||
+    selected.note ||
+    view.run === null ||
+    !viewingLatestRun ||
+    hasUnsavedEdits ||
+    addingDetail;
 
   const lines = useMemo(
     () => buildLines(view.items, subjects),
@@ -951,6 +1056,14 @@ export default function AggregatePage({
         </button>
         <button
           type="button"
+          disabled={addDetailDisabled}
+          onClick={openAddDetailPicker}
+          title={addDetailTitle}
+        >
+          ＋ セットに明細を足す
+        </button>
+        <button
+          type="button"
           disabled={selected === null || view.run === null}
           onClick={() => void insertManual(true)}
           title="選んだ明細の上に新しい明細行を挿入します。同じ明細が並ぶ場面で、その前に＜共通仕様＞のような説明行を付けたいときに使います"
@@ -1004,6 +1117,82 @@ export default function AggregatePage({
         </select>
         <span className="message">{message}</span>
       </div>
+
+      {addDetailPickerOpen && (
+        <div className="aggregate-add-detail-window">
+          <div className="section-bar">
+            <span>マスター呼出（1明細ずつ。物件専用の工事マスター）</span>
+            <button
+              type="button"
+              onClick={() => setAddDetailPickerOpen(false)}
+              disabled={addingDetail}
+            >
+              ✕ 閉じる
+            </button>
+          </div>
+          <div className="aggregate-add-detail-options">
+            <label>
+              工種科目
+              <select
+                value={addDetailSubjectId ?? ""}
+                onChange={(event) =>
+                  setAddDetailSubjectId(
+                    event.target.value === ""
+                      ? null
+                      : Number(event.target.value),
+                  )
+                }
+              >
+                <option value="">選んでください</option>
+                {subjects.map((subject) => (
+                  <option key={subject.id} value={subject.id}>
+                    {subject.id} {subject.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              掛け率
+              <input
+                type="number"
+                step="any"
+                value={addDetailCoefficient}
+                onChange={(event) =>
+                  setAddDetailCoefficient(event.target.value)
+                }
+              />
+            </label>
+          </div>
+          <ul className="aggregate-add-detail-list">
+            {addDetailMasters.map((detail) => (
+              <li
+                key={detail.id}
+                tabIndex={0}
+                aria-disabled={addingDetail}
+                onDoubleClick={() => void addPickedDetailToSets(detail)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void addPickedDetailToSets(detail);
+                }}
+              >
+                <span className="number">
+                  {detail.detailNumber?.toFixed(2) ?? ""}
+                </span>
+                <span className="part">{detail.partName}</span>
+                <span className="name">{detail.name}</span>
+                <span className="unit">{detail.unit}</span>
+              </li>
+            ))}
+            {addDetailSubjectId !== null && addDetailMasters.length === 0 && (
+              <li className="empty">
+                この科目の工事マスター明細はありません。
+              </li>
+            )}
+          </ul>
+          <p className="note">
+            ダブルクリック（またはEnter）で選び、セットへの追加を確認します。
+          </p>
+        </div>
+      )}
 
       <div className="aggregate-body" ref={bodyRef}>
         <nav className="subject-jump">

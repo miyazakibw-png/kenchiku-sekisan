@@ -24,7 +24,12 @@ import {
   saveAggregateEdits,
   setDetailUnused,
 } from "../../src/main/services/aggregationService";
-import { listAssemblies } from "../../src/main/services/assemblyService";
+import {
+  addDetailToSets,
+  buildItemFromDetail,
+  listAssemblies,
+  saveAssembly,
+} from "../../src/main/services/assemblyService";
 import { listProjectDetailsInUse } from "../../src/main/services/detailService";
 import {
   getPitSheet,
@@ -41,6 +46,11 @@ import {
   miscRow,
   type MiscColumn,
 } from "../../src/core/misc/miscSheet";
+import {
+  calcDetail,
+  calcLine,
+  type CalcSet,
+} from "../../src/core/room/calcSheet";
 import { listTransferRows } from "../../src/main/services/transferRowService";
 import {
   listDetailChangeLogs,
@@ -182,6 +192,32 @@ describe("集計処理", () => {
     });
   }
 
+  function addRoomWithSets(
+    part3: string,
+    multiplier: number,
+    sets: CalcSet[],
+  ): number {
+    drafts = [...drafts, roomRow(part3, multiplier)];
+    const rows = saveEstimateRows(db, { projectId, rows: drafts });
+    drafts = rows.map((row) => ({
+      ...roomRow(row.part3, row.multiplier),
+      id: row.id,
+    }));
+    const row = rows[rows.length - 1];
+    if (!row) throw new Error("部屋の計算書を作れませんでした");
+    const sheet = getRoomSheet(db, row.id);
+    saveRoomSheet(db, {
+      id: sheet.id,
+      shapeJson: SHAPE_JSON,
+      fittingsJson: "[]",
+      ceilingJson: "[]",
+      lowerJson: JSON.stringify(sets),
+      ceilingHeight: 2.5,
+      note: "",
+    });
+    return row.id;
+  }
+
   it("計算書の累計×掛け率×倍率を集計書兼工事マスターに計上する", () => {
     addRoom("事務室", 2, 1.05);
 
@@ -194,6 +230,243 @@ describe("集計処理", () => {
     expect(view.items[0].rooms).toEqual([
       { roomName: "1階：事務室 × 2", quantity: 25.2 },
     ]);
+  });
+
+  it("選んだ計算書明細を全セットの直下へ追加し、raw摘要・計算式・基本セットを保つ", () => {
+    const projectDetails = saveDetails(db, {
+      subjectId: 5,
+      projectId,
+      rows: ["クロスA", "クロスB", "クロスC", "PB", "胴縁"].map(
+        (name, index) => ({
+          id: null,
+          detailNumber: index + 1,
+          materialCategory: "仕上",
+          partName: "",
+          name,
+          descriptionUpper: "",
+          descriptionLower: name === "PB" ? "○○面" : "",
+          unit: "m2",
+          remarksUpper: "",
+          remarksLower: "",
+          estimateDisplay: "",
+          isActive: true,
+        }),
+      ),
+      deletedIds: [],
+    });
+    const detailByName = new Map(
+      projectDetails.map((detail) => [detail.name, detail]),
+    );
+    const detailItem = (name: string) => {
+      const detail = detailByName.get(name);
+      if (!detail) throw new Error(`明細が見つかりません: ${name}`);
+      return buildItemFromDetail(db, detail.id);
+    };
+    const calcDetailFor = (name: string, id: string) => {
+      const item = detailItem(name);
+      return calcDetail({
+        id,
+        sourceDetailId: item.sourceDetailId,
+        subjectId: item.subjectId,
+        detailNumber: item.detailNumber,
+        materialCategory: item.materialCategory,
+        partNumber: item.partNumber,
+        partName: item.partName,
+        name: item.name,
+        descriptionUpper: item.descriptionUpper,
+        descriptionLower: item.descriptionLower,
+        unit: item.unit,
+        remarksUpper: item.remarksUpper,
+        remarksLower: item.remarksLower,
+        estimateDisplay: item.estimateDisplay,
+        coefficient: 1,
+      });
+    };
+    const setOf = (id: string, names: string[]): CalcSet => ({
+      id,
+      partNumber: 10,
+      partName: "床",
+      details: names.map((name, index) =>
+        calcDetailFor(name, `${id}-detail-${index}`),
+      ),
+      lines: names.map(() => calcLine({ formulaA: "FA" })),
+      banner: null,
+      assemblyId: null,
+    });
+
+    const roomA = addRoomWithSets("事務室A", 1, [
+      setOf("set-a", ["クロスA", "PB"]),
+    ]);
+    const roomB = addRoomWithSets("事務室B", 2, [
+      setOf("set-b", ["クロスB", "PB"]),
+    ]);
+    const roomWithoutPb = addRoomWithSets("事務室C", 1, [
+      setOf("set-no-pb", ["クロスC"]),
+    ]);
+    const basicAssembly = saveAssembly(db, {
+      id: null,
+      scope: "basic",
+      projectId: null,
+      note: "基本セット",
+      items: [detailItem("クロスA"), detailItem("PB")],
+    }).assembly;
+
+    const before = runAggregation(db, projectId);
+    const selectedPb = before.items.find((item) => item.name === "PB");
+    const addedDetail = detailByName.get("胴縁");
+    if (!before.run || !selectedPb || !addedDetail)
+      throw new Error("追加対象の集計明細を作れませんでした");
+    const unusedAssembly = saveAssembly(db, {
+      id: null,
+      scope: "project",
+      projectId,
+      setPartNumber: 10,
+      setPartName: "床",
+      note: "計算書未使用",
+      items: [detailItem("クロスC"), detailItem("PB")],
+      propagate: false,
+    }).assembly;
+    const beforeAssemblyIds = [roomA, roomB].map((rowId) => {
+      const set = (
+        JSON.parse(getRoomSheet(db, rowId).lowerJson) as CalcSet[]
+      )[0];
+      return set?.assemblyId;
+    });
+    const noPbBefore = JSON.parse(
+      getRoomSheet(db, roomWithoutPb).lowerJson,
+    ) as CalcSet[];
+    const pbTotalsBefore = new Map(
+      before.details
+        .filter((detail) => detail.name === "PB")
+        .map((detail) => [detail.traceId, detail.setTotal]),
+    );
+    const addRequest = {
+      projectId,
+      runId: before.run.id,
+      masterKey: selectedPb.masterKey,
+      detailId: addedDetail.id,
+      coefficient: 0.5,
+    };
+
+    const result = addDetailToSets(db, addRequest);
+    expect(result).toEqual({ sheetSets: 2, assemblies: 3, skipped: 0 });
+    const after = runAggregation(db, projectId);
+    expect(
+      after.details
+        .filter((detail) => detail.name === "胴縁")
+        .map(({ setTotal, coefficient, multiplier, quantity }) => ({
+          setTotal,
+          coefficient,
+          multiplier,
+          quantity,
+        })),
+    ).toEqual([
+      {
+        setTotal: 24,
+        coefficient: 0.5,
+        multiplier: 1,
+        quantity: 12,
+      },
+      {
+        setTotal: 24,
+        coefficient: 0.5,
+        multiplier: 2,
+        quantity: 24,
+      },
+    ]);
+    expect(after.items.find((item) => item.name === "胴縁")?.quantity).toBe(36);
+
+    [roomA, roomB].forEach((rowId, index) => {
+      const set = (
+        JSON.parse(getRoomSheet(db, rowId).lowerJson) as CalcSet[]
+      )[0];
+      expect(set?.details.map((detail) => detail.name)).toEqual([
+        index === 0 ? "クロスA" : "クロスB",
+        "PB",
+        "胴縁",
+      ]);
+      expect(set?.details[1]?.descriptionLower).toBe("○○面");
+      expect(set?.details[2]?.coefficient).toBe(0.5);
+      expect(set?.lines.map((line) => line.formulaA)).toEqual(["FA", "FA", ""]);
+      expect(set?.assemblyId).toBe(beforeAssemblyIds[index]);
+    });
+    expect(
+      JSON.parse(getRoomSheet(db, roomWithoutPb).lowerJson) as CalcSet[],
+    ).toEqual(noPbBefore);
+    expect(
+      listAssemblies(db, projectId)
+        .find((assembly) => assembly.id === unusedAssembly.id)
+        ?.items.map((item) => item.name),
+    ).toEqual(["クロスC", "PB", "胴縁"]);
+    expect(
+      listAssemblies(db, null).find(
+        (assembly) => assembly.id === basicAssembly.id,
+      ),
+    ).toEqual(basicAssembly);
+    after.details
+      .filter((detail) => detail.name === "PB")
+      .forEach((detail) => {
+        expect(detail.setTotal).toBe(pbTotalsBefore.get(detail.traceId));
+      });
+
+    if (!after.run) throw new Error("再集計できませんでした");
+    const selectedPbAgain = after.items.find((item) => item.name === "PB");
+    if (!selectedPbAgain) throw new Error("PBの集計明細を読み直せませんでした");
+    const repeated = addDetailToSets(db, {
+      ...addRequest,
+      runId: after.run.id,
+      masterKey: selectedPbAgain.masterKey,
+    });
+    expect(repeated).toEqual({ sheetSets: 0, assemblies: 0, skipped: 5 });
+    expect(
+      runAggregation(db, projectId).details.filter(
+        (detail) => detail.name === "胴縁",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("転記入力表だけにある明細にはセット明細を足せない", () => {
+    const [added] = saveDetails(db, {
+      subjectId: 5,
+      projectId,
+      rows: [
+        {
+          id: null,
+          detailNumber: 1,
+          materialCategory: "仕上",
+          partName: "",
+          name: "胴縁",
+          descriptionUpper: "",
+          descriptionLower: "",
+          unit: "m2",
+          remarksUpper: "",
+          remarksLower: "",
+          estimateDisplay: "",
+          isActive: true,
+        },
+      ],
+      deletedIds: [],
+    });
+    if (!added) throw new Error("工事マスター明細を作れませんでした");
+    saveTransferRows(db, { projectId, rows: [transferDraft(3)] });
+    const view = runAggregation(db, projectId);
+    const transferItem = view.items.find(
+      (item) => item.name === "ビニル床シート",
+    );
+    if (!view.run || !transferItem)
+      throw new Error("転記入力表の集計明細を作れませんでした");
+    const transferRunId = view.run.id;
+    expect(() =>
+      addDetailToSets(db, {
+        projectId,
+        runId: transferRunId,
+        masterKey: transferItem.masterKey,
+        detailId: added.id,
+        coefficient: 1,
+      }),
+    ).toThrow(
+      "計算書のセットにある明細ではありません（転記入力表・雑金物・家具・手入力の行には足せません）",
+    );
   });
 
   it("aggregateOrder=2でも明細順が0なら部位ID順で集計する", () => {

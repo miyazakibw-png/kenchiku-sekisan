@@ -881,6 +881,22 @@ export interface SaveAggregateEditsRequest {
   edits: AggregateItemEdit[];
 }
 
+/** 選んだ計算書明細の直下へ、物件内の全該当セットに追加する */
+export interface AddDetailToSetsRequest {
+  projectId: number;
+  runId: number;
+  masterKey: string;
+  detailId: number;
+  coefficient: number;
+}
+
+export interface AddDetailToSetsResult {
+  sheetSets: number;
+  assemblies: number;
+  skipped: number;
+  view: AggregateView;
+}
+
 /** 集計書へ明細行を手で挿入する（選んだ行の直後・直前） */
 export interface InsertAggregateManualItemRequest {
   projectId: number;

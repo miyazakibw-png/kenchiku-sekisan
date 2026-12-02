@@ -125,6 +125,86 @@ table.aggregate td.in-range select {
   gap: 4px;
 }
 
+.aggregate-page .aggregate-add-detail-window {
+  position: fixed;
+  right: 24px;
+  top: 90px;
+  width: 460px;
+  max-height: 70vh;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #94a3b8;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+  padding: 6px 8px;
+  z-index: 20;
+}
+
+.aggregate-page .aggregate-add-detail-window .section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  padding: 2px 0 4px;
+}
+
+.aggregate-page .aggregate-add-detail-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-options label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aggregate-page .aggregate-add-detail-options select {
+  min-width: 190px;
+}
+
+.aggregate-page .aggregate-add-detail-options input {
+  width: 8ch;
+  text-align: right;
+}
+
+.aggregate-page .aggregate-add-detail-list {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-list li {
+  display: grid;
+  grid-template-columns: 60px 80px 1fr 50px;
+  gap: 4px;
+  padding: 2px 4px;
+  border-bottom: 1px solid #eef2f7;
+  cursor: pointer;
+}
+
+.aggregate-page .aggregate-add-detail-list li:hover,
+.aggregate-page .aggregate-add-detail-list li:focus {
+  background: #e0ecff;
+  outline: none;
+}
+
+.aggregate-page .aggregate-add-detail-list li.empty {
+  display: block;
+  color: #64748b;
+  cursor: default;
+}
+
+.aggregate-page .aggregate-add-detail-window .note {
+  font-size: 11px;
+  color: #475569;
+  margin: 4px 0 0;
+}
+
 /* 左端の工種科目ボタン。押すとその科目の先頭明細へ飛ぶ */
 /* 工種科目の選択ボタンは、上下・左右どちらへ動かしても常に見えるようにする */
 .aggregate-page .subject-jump {

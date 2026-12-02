@@ -7,6 +7,8 @@ import type {
   AggregateRun,
   EstimateRowCheck,
   AggregateView,
+  AddDetailToSetsRequest,
+  AddDetailToSetsResult,
   AssemblyItem,
   AssemblyMasterOptions,
   BackupInfo,
@@ -334,6 +336,11 @@ const api = {
     request: SaveAggregateEditsRequest,
   ): Promise<AggregateView> =>
     ipcRenderer.invoke(IPC.aggregateSaveEdits, request),
+  /** 選んだ計算書明細の下へ、物件内の全該当セットに明細を足す */
+  addDetailToSets: (
+    request: AddDetailToSetsRequest,
+  ): Promise<AddDetailToSetsResult> =>
+    ipcRenderer.invoke(IPC.aggregateAddDetailToSets, request),
   /** 不要明細の印を付ける／外す（内訳書へ飛ばさず工種科目の最後にまとめる） */
   setDetailUnused: (request: SetDetailUnusedRequest): Promise<AggregateView> =>
     ipcRenderer.invoke(IPC.aggregateSetUnused, request),

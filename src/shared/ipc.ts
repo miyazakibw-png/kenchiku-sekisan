@@ -65,6 +65,7 @@ export const IPC = {
   aggregateGet: "aggregate:get",
   aggregateRuns: "aggregate:runs",
   aggregateSaveEdits: "aggregate:save-edits",
+  aggregateAddDetailToSets: "aggregate:add-detail-to-sets",
   aggregateSetUnused: "aggregate:set-unused",
   aggregateManualInsert: "aggregate:manual-insert",
   aggregateManualDelete: "aggregate:manual-delete",

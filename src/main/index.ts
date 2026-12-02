@@ -50,6 +50,7 @@ import {
   syncProjectDetailsToBasic,
 } from "./services/detailService";
 import {
+  addDetailToSets,
   buildItemFromDetail,
   listAssemblies,
   tidyAutoAssemblies,
@@ -228,6 +229,7 @@ import type {
   SaveRoomSheetRequest,
   DeleteAggregateManualItemRequest,
   InsertAggregateManualItemRequest,
+  AddDetailToSetsRequest,
   MoveAggregateManualItemRequest,
   SaveAggregateEditsRequest,
   DeleteFormworkRunRequest,
@@ -641,6 +643,17 @@ function registerIpcHandlers(): void {
     IPC.aggregateSaveEdits,
     (_event, request: SaveAggregateEditsRequest) =>
       saveAggregateEdits(getDatabase(), request),
+  );
+  ipcMain.handle(
+    IPC.aggregateAddDetailToSets,
+    (_event, request: AddDetailToSetsRequest) => {
+      const db = getDatabase();
+      const result = addDetailToSets(db, request);
+      return {
+        ...result,
+        view: runAggregation(db, request.projectId),
+      };
+    },
   );
   ipcMain.handle(
     IPC.aggregateSetUnused,
