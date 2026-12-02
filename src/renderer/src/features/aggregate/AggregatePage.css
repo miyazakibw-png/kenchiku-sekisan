@@ -169,7 +169,8 @@ table.aggregate td.in-range select {
 }
 
 .aggregate-page .aggregate-add-detail-table th {
-  background: #f1f5f9;
+  background: #1f4e79;
+  color: #fff;
   white-space: nowrap;
 }
 

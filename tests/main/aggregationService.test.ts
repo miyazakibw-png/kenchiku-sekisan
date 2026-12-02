@@ -457,7 +457,12 @@ describe("集計処理", () => {
     };
 
     const result = addDetailToSets(db, addRequest);
-    expect(result).toEqual({ sheetSets: 2, assemblies: 3, skipped: 0 });
+    expect(result).toEqual({
+      sheetSets: 2,
+      assemblies: 3,
+      skipped: 0,
+      registered: false,
+    });
     const after = runAggregation(db, projectId);
     expect(
       after.details
@@ -537,7 +542,12 @@ describe("集計処理", () => {
       runId: after.run.id,
       masterKey: selectedPbAgain.masterKey,
     });
-    expect(repeated).toEqual({ sheetSets: 0, assemblies: 0, skipped: 5 });
+    expect(repeated).toEqual({
+      sheetSets: 0,
+      assemblies: 0,
+      skipped: 5,
+      registered: false,
+    });
     expect(
       runAggregation(db, projectId).details.filter(
         (detail) => detail.name === "胴縁",
@@ -605,7 +615,12 @@ describe("集計処理", () => {
       coefficient: 0.5,
     });
 
-    expect(result).toEqual({ sheetSets: 2, assemblies: 3, skipped: 0 });
+    expect(result).toEqual({
+      sheetSets: 2,
+      assemblies: 3,
+      skipped: 0,
+      registered: true,
+    });
     const created = listDetails(db, 5, projectId).find(
       (detail) => detail.name === "胴縁",
     );
@@ -694,39 +709,109 @@ describe("集計処理", () => {
     });
   });
 
-  it("新しい明細IDが重複すると、マスター・計算書・セットを変更しない", () => {
+  it("同じ明細IDでも文字が違えば別の明細として登録する", () => {
     const fixture = addDetailSetFixture();
     const projectRowsBefore = listDetails(db, 5, projectId);
-    const sheetJsonBefore = [
-      fixture.roomA,
-      fixture.roomB,
-      fixture.roomWithoutPb,
-    ].map((rowId) => getRoomSheet(db, rowId).lowerJson);
-    const assembliesBefore = listAssemblies(db, projectId);
+    const basicRowsBefore = listDetails(db, 5);
+    const differentName = "同じIDの別明細";
 
-    expect(() =>
-      addDetailToSets(db, {
-        projectId,
-        runId: fixture.before.run!.id,
-        masterKey: fixture.selectedPb.masterKey,
-        newDetail: newSetDetailInput({
-          detailNumber: fixture.pb.detailNumber,
-          name: "重複番号の明細",
-        }),
-        partNumber: 17,
-        partName: "壁",
-        coefficient: 0.5,
+    const result = addDetailToSets(db, {
+      projectId,
+      runId: fixture.before.run!.id,
+      masterKey: fixture.selectedPb.masterKey,
+      newDetail: newSetDetailInput({
+        detailNumber: fixture.pb.detailNumber,
+        name: differentName,
       }),
-    ).toThrow(
-      "明細ID 5.00 はもうこの工事の明細マスターにあります。明細IDを変えてください",
+      partNumber: 17,
+      partName: "壁",
+      coefficient: 0.5,
+    });
+
+    expect(result.registered).toBe(true);
+    const sameNumber = listDetails(db, 5, projectId).filter(
+      (detail) => detail.detailNumber === fixture.pb.detailNumber,
     );
-    expect(listDetails(db, 5, projectId)).toEqual(projectRowsBefore);
+    expect(sameNumber).toHaveLength(2);
+    expect(sameNumber.find((detail) => detail.id === fixture.pb.id)).toEqual(
+      fixture.pb,
+    );
+    const created = sameNumber.find((detail) => detail.id !== fixture.pb.id);
+    expect(created).toMatchObject({ name: differentName, isActive: true });
+    expect(listDetails(db, 5)).toEqual(basicRowsBefore);
+    expect(listDetails(db, 5, projectId)).toHaveLength(
+      projectRowsBefore.length + 1,
+    );
+    [fixture.roomA, fixture.roomB].forEach((roomId) => {
+      const set = (
+        JSON.parse(getRoomSheet(db, roomId).lowerJson) as CalcSet[]
+      )[0];
+      expect(set?.details[2]).toMatchObject({
+        name: differentName,
+        sourceDetailId: created?.id,
+      });
+    });
     expect(
-      [fixture.roomA, fixture.roomB, fixture.roomWithoutPb].map(
-        (rowId) => getRoomSheet(db, rowId).lowerJson,
+      listAssemblies(db, projectId).some((assembly) =>
+        assembly.items.some(
+          (item) =>
+            item.name === differentName && item.sourceDetailId === created?.id,
+        ),
       ),
-    ).toEqual(sheetJsonBefore);
-    expect(listAssemblies(db, projectId)).toEqual(assembliesBefore);
+    ).toBe(true);
+  });
+
+  it("文字も同じ明細があれば登録せず、その既存明細を使う", () => {
+    const fixture = addDetailSetFixture();
+    const projectRowsBefore = listDetails(db, 5, projectId);
+    const identicalDetail = newSetDetailInput({
+      subjectId: fixture.pb.subjectId,
+      detailNumber: fixture.pb.detailNumber,
+      materialCategory: fixture.pb.materialCategory,
+      name: fixture.pb.name,
+      descriptionUpper: fixture.pb.descriptionUpper,
+      descriptionLower: fixture.pb.descriptionLower,
+      unit: fixture.pb.unit,
+      remarksUpper: fixture.pb.remarksUpper,
+      remarksLower: fixture.pb.remarksLower,
+      estimateDisplay: fixture.pb.estimateDisplay,
+    });
+
+    const result = addDetailToSets(db, {
+      projectId,
+      runId: fixture.before.run!.id,
+      masterKey: fixture.selectedPb.masterKey,
+      newDetail: identicalDetail,
+      partNumber: 17,
+      partName: "壁",
+      coefficient: 0.5,
+    });
+
+    expect(result.registered).toBe(false);
+    expect(listDetails(db, 5, projectId)).toEqual(projectRowsBefore);
+    [fixture.roomA, fixture.roomB].forEach((roomId) => {
+      const set = (
+        JSON.parse(getRoomSheet(db, roomId).lowerJson) as CalcSet[]
+      )[0];
+      expect(set?.details[2]).toMatchObject({
+        name: fixture.pb.name,
+        sourceDetailId: fixture.pb.id,
+      });
+    });
+  });
+
+  it("明細IDを指定して追加するとマスター登録済みとは判定しない", () => {
+    const fixture = addDetailSetFixture();
+
+    const result = addDetailToSets(db, {
+      projectId,
+      runId: fixture.before.run!.id,
+      masterKey: fixture.selectedPb.masterKey,
+      detailId: fixture.pb.id,
+      coefficient: 1,
+    });
+
+    expect(result.registered).toBe(false);
   });
 
   it("明細IDと新しい明細は、どちらか一方だけ指定できる", () => {

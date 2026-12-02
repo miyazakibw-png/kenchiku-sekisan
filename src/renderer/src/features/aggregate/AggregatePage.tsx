@@ -760,10 +760,9 @@ export default function AggregatePage({
       setPartNumberInput("");
       setNumberOptions({ for: null, items: [] });
       pickedAddDetailRef.current = null;
-      const messagePrefix =
-        choice.kind === "existing"
-          ? ""
-          : `この工事の明細マスターに『${name}』を登録し、`;
+      const messagePrefix = result.registered
+        ? `この工事の明細マスターに『${name}』を登録し、`
+        : "";
       setMessage(
         `${messagePrefix}計算書のセット${result.sheetSets}件・セット明細マスター${result.assemblies}件に「${name}」を足しました（すでに入っていた${result.skipped}件は足していません）`,
       );
@@ -1310,6 +1309,14 @@ export default function AggregatePage({
         )}
         <button
           type="button"
+          disabled={addDetailDisabled}
+          onClick={openAddDetailPicker}
+          title={addDetailTitle}
+        >
+          ＋ セットに明細を足す
+        </button>
+        <button
+          type="button"
           disabled={selected === null}
           onClick={() => void toggleUnused()}
           title="不要になった明細に印を付けます。印を付けた明細は工種科目の最後にまとめ、内訳書へは飛ばしません（計算書はそのまま残ります）"
@@ -1323,14 +1330,6 @@ export default function AggregatePage({
           title="選んだ明細の下に新しい明細行を挿入します。計算書を持たない手入力の行なので、集計をかけ直しても消えずに残ります（摘要・名称・数量などを直接入れ、修正を保存で登録します）"
         >
           ＋ 下に明細行を挿入
-        </button>
-        <button
-          type="button"
-          disabled={addDetailDisabled}
-          onClick={openAddDetailPicker}
-          title={addDetailTitle}
-        >
-          ＋ セットに明細を足す
         </button>
         <button
           type="button"
@@ -1527,7 +1526,16 @@ export default function AggregatePage({
                       }}
                     />
                   </td>
-                  <td className="resolved-part">{addDetailForm.partName}</td>
+                  <td className="resolved-part">
+                    <input
+                      lang="ja"
+                      placeholder="部位名"
+                      value={addDetailForm.partName}
+                      onChange={(event) =>
+                        updateAddDetailForm({ partName: event.target.value })
+                      }
+                    />
+                  </td>
                   <td>
                     <input
                       lang="ja"

@@ -510,7 +510,10 @@ function hasSameFollowingDetail(
 export function addDetailToSets(
   db: AppDatabase,
   request: AddDetailToSetsRequest,
-): Pick<AddDetailToSetsResult, "sheetSets" | "assemblies" | "skipped"> {
+): Pick<
+  AddDetailToSetsResult,
+  "sheetSets" | "assemblies" | "skipped" | "registered"
+> {
   const targetDetails = db
     .select()
     .from(projectAggregateDetails)
@@ -593,6 +596,7 @@ export function addDetailToSets(
     throw new Error("掛け率を数字で入力してください");
 
   let detailId: number;
+  let registered = false;
   if (request.newDetail !== undefined) {
     const input: NewSetDetailInput = request.newDetail;
     if (input.name.trim() === "") throw new Error("名称を入れてください");
@@ -605,25 +609,36 @@ export function addDetailToSets(
     if (input.detailNumber !== null && !Number.isFinite(input.detailNumber))
       throw new Error("明細IDを確認してください");
     const normalizedNumber = normalizeDetailNumber(input.detailNumber);
-    if (normalizedNumber !== null) {
-      const duplicate = db
-        .select({ id: mDetails.id })
-        .from(mDetails)
-        .where(
-          and(
-            eq(mDetails.scope, "project"),
-            eq(mDetails.projectId, request.projectId),
-            eq(mDetails.subjectId, input.subjectId),
-            eq(mDetails.detailNumber, normalizedNumber),
-          ),
-        )
-        .get();
-      if (duplicate)
-        throw new Error(
-          `明細ID ${normalizedNumber.toFixed(2)} はもうこの工事の明細マスターにあります。明細IDを変えてください`,
-        );
+    const matchingDetail = db
+      .select()
+      .from(mDetails)
+      .where(
+        and(
+          eq(mDetails.scope, "project"),
+          eq(mDetails.projectId, request.projectId),
+          eq(mDetails.subjectId, input.subjectId),
+          eq(mDetails.isActive, true),
+        ),
+      )
+      .all()
+      .find(
+        (detail) =>
+          detail.detailNumber === normalizedNumber &&
+          detail.materialCategory === input.materialCategory &&
+          detail.name === input.name &&
+          detail.descriptionUpper === input.descriptionUpper &&
+          detail.descriptionLower === input.descriptionLower &&
+          detail.unit === input.unit &&
+          detail.remarksUpper === input.remarksUpper &&
+          detail.remarksLower === input.remarksLower &&
+          detail.estimateDisplay === input.estimateDisplay,
+      );
+    if (matchingDetail) {
+      detailId = matchingDetail.id;
+    } else {
+      detailId = addProjectDetail(db, request.projectId, input).id;
+      registered = true;
     }
-    detailId = addProjectDetail(db, request.projectId, input).id;
   } else {
     const masterDetail = db
       .select()
@@ -738,7 +753,7 @@ export function addDetailToSets(
       assemblies += 1;
     });
 
-  return { sheetSets, assemblies, skipped };
+  return { sheetSets, assemblies, skipped, registered };
 }
 
 /** マスターの明細とつき合わせる行か（空行・科目なしの行はマスターに無い） */

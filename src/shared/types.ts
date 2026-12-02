@@ -910,6 +910,7 @@ export interface AddDetailToSetsResult {
   sheetSets: number;
   assemblies: number;
   skipped: number;
+  registered: boolean;
   view: AggregateView;
 }
 
