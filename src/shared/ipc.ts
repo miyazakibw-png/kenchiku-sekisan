@@ -80,6 +80,7 @@ export const IPC = {
   breakdownTransfer: "breakdown:transfer",
   breakdownSaveRows: "breakdown:saveRows",
   breakdownSaveSettings: "breakdown:saveSettings",
+  breakdownSaveSettingsAsDefault: "breakdown:saveSettingsAsDefault",
   breakdownConfirm: "breakdown:confirm",
   breakdownDeleteVersion: "breakdown:deleteVersion",
   breakdownExport: "breakdown:export",

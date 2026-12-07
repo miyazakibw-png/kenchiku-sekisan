@@ -404,7 +404,10 @@ export default function BreakdownPage({ project, onBack }: Props): JSX.Element {
 
   const applyDescriptionWidth = async (): Promise<void> => {
     const descriptionWidth = normalizedDescriptionWidth;
-    if (descriptionWidth === settings.descriptionWidth || savingDescriptionWidth)
+    if (
+      descriptionWidth === settings.descriptionWidth ||
+      savingDescriptionWidth
+    )
       return;
     setSavingDescriptionWidth(true);
     try {
@@ -435,6 +438,17 @@ export default function BreakdownPage({ project, onBack }: Props): JSX.Element {
     setRightRows([]);
     await reload();
     setMessage(`${target.round}回目の内訳書を消しました。`);
+  };
+
+  const saveSettingsAsDefault = async (): Promise<void> => {
+    const ok = await ask(
+      "今の内訳書の設定を基本設定にします。新しい物件で内訳書を初めて開いたときに、この設定を写します。今までの物件の設定は変わりません。よろしいですか？",
+    );
+    if (!ok) return;
+    await window.sekisan.saveBreakdownSettingsAsDefault(project.id);
+    setMessage(
+      "この設定を基本にしました。新しい物件の内訳書は、この設定で始まります。",
+    );
   };
 
   const exportFile = async (kind: BreakdownExportKind): Promise<void> => {
@@ -568,8 +582,7 @@ export default function BreakdownPage({ project, onBack }: Props): JSX.Element {
 
   // 選んだ科目を続けて動かす（↑↓ボタンの場所は動かない）
   const moveSelectedSubject = (step: number): void => {
-    if (selectedSubject === null || typeof selectedSubject !== "number")
-      return;
+    if (selectedSubject === null || typeof selectedSubject !== "number") return;
     void moveSubject(selectedSubject, step).then(() => {
       listRef.current
         ?.querySelector(`[data-subject-btn="${selectedSubject}"]`)
@@ -1113,6 +1126,13 @@ export default function BreakdownPage({ project, onBack }: Props): JSX.Element {
 
       {panel === "settings" && (
         <div className="breakdown-settings">
+          <button
+            type="button"
+            title="今の設定を基本設定にします。新しい物件で内訳書を初めて開いたときにこの設定で始まります"
+            onClick={() => void saveSettingsAsDefault()}
+          >
+            この設定を基本にする
+          </button>
           <label>
             書式
             <select
@@ -1458,61 +1478,61 @@ export default function BreakdownPage({ project, onBack }: Props): JSX.Element {
               ref={tableRef}
               onKeyDown={navKeyDown}
             >
-            <thead>
-              <tr>
-                {["left", "right"].map((side) =>
-                  COMPARE_COLUMNS.map((column) => (
-                    <th
-                      key={`${side}-${column.label}`}
-                      className={column.className}
-                      style={{ width: `${column.width}px` }}
+              <thead>
+                <tr>
+                  {["left", "right"].map((side) =>
+                    COMPARE_COLUMNS.map((column) => (
+                      <th
+                        key={`${side}-${column.label}`}
+                        className={column.className}
+                        style={{ width: `${column.width}px` }}
+                      >
+                        {column.label}
+                      </th>
+                    )),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {diffs.map((diff) => {
+                  // 左右それぞれ1明細（かたまり）ずつ並べる。行の高さは全部そろう
+                  const left =
+                    diff.leftIndex === null ? null : leftBlocks[diff.leftIndex];
+                  const right =
+                    diff.rightIndex === null
+                      ? null
+                      : rightBlocks[diff.rightIndex];
+                  // 科目の見出しの行は科目一覧から飛んで来られるよう印を付ける
+                  const subjectId =
+                    (left?.lower.rowKind === "subject"
+                      ? left.lower.subjectId
+                      : right?.lower.rowKind === "subject"
+                        ? right.lower.subjectId
+                        : null) ?? null;
+                  return (
+                    <tr
+                      key={diff.index}
+                      className={`${twoStage(settings.layout) ? "two-line" : ""}${subjectId === null ? "" : " subject"}`}
+                      data-subject={subjectId === null ? undefined : subjectId}
                     >
-                      {column.label}
-                    </th>
-                  )),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {diffs.map((diff) => {
-                // 左右それぞれ1明細（かたまり）ずつ並べる。行の高さは全部そろう
-                const left =
-                  diff.leftIndex === null ? null : leftBlocks[diff.leftIndex];
-                const right =
-                  diff.rightIndex === null
-                    ? null
-                    : rightBlocks[diff.rightIndex];
-                // 科目の見出しの行は科目一覧から飛んで来られるよう印を付ける
-                const subjectId =
-                  (left?.lower.rowKind === "subject"
-                    ? left.lower.subjectId
-                    : right?.lower.rowKind === "subject"
-                      ? right.lower.subjectId
-                      : null) ?? null;
-                return (
-                  <tr
-                    key={diff.index}
-                    className={`${twoStage(settings.layout) ? "two-line" : ""}${subjectId === null ? "" : " subject"}`}
-                    data-subject={subjectId === null ? undefined : subjectId}
-                  >
-                    {opsCell("left", left)}
-                    {compareCells(
-                      "left",
-                      left,
-                      diff.changedHalves,
-                      diff.onlyLeft,
-                    )}
-                    {opsCell("right", right)}
-                    {compareCells(
-                      "right",
-                      right,
-                      diff.changedHalves,
-                      diff.onlyRight,
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
+                      {opsCell("left", left)}
+                      {compareCells(
+                        "left",
+                        left,
+                        diff.changedHalves,
+                        diff.onlyLeft,
+                      )}
+                      {opsCell("right", right)}
+                      {compareCells(
+                        "right",
+                        right,
+                        diff.changedHalves,
+                        diff.onlyRight,
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
             </table>
           </div>
         </div>

@@ -404,6 +404,8 @@ const api = {
     settings: BreakdownSettingsRecord,
   ): Promise<BreakdownSettingsRecord> =>
     ipcRenderer.invoke(IPC.breakdownSaveSettings, settings),
+  saveBreakdownSettingsAsDefault: (projectId: number): Promise<void> =>
+    ipcRenderer.invoke(IPC.breakdownSaveSettingsAsDefault, projectId),
   confirmBreakdownVersion: (
     versionId: number,
   ): Promise<BreakdownVersion | null> =>

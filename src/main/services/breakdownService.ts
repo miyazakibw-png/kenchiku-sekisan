@@ -7,6 +7,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type { AppDatabase } from "../db";
 import {
+  appSettings,
   projectBreakdownRows,
   projectBreakdownSettings,
   projectBreakdownVersions,
@@ -41,6 +42,8 @@ import type {
   BreakdownVersion,
   BreakdownView,
 } from "../../shared/types";
+
+const BREAKDOWN_DEFAULT_SETTINGS_KEY = "breakdownDefaultSettings";
 
 function parseReplacements(json: string): TextReplacement[] {
   const parsed: unknown = JSON.parse(json);
@@ -89,6 +92,138 @@ function clampDescriptionWidth(value: number): number {
   return Math.max(0, Math.min(200, Math.round(value)));
 }
 
+function defaultBreakdownSettingsRecord(
+  projectId: number,
+): BreakdownSettingsRecord {
+  return {
+    projectId,
+    layout: DEFAULT_BREAKDOWN_SETTINGS.layout,
+    namePattern: DEFAULT_BREAKDOWN_SETTINGS.namePattern,
+    nameWidth: DEFAULT_BREAKDOWN_SETTINGS.nameWidth,
+    descriptionCharWidth: DEFAULT_BREAKDOWN_SETTINGS.descriptionCharWidth,
+    descriptionWidth: DEFAULT_BREAKDOWN_SETTINGS.descriptionWidth,
+    roundThreshold1: DEFAULT_BREAKDOWN_SETTINGS.roundThreshold1,
+    roundDecimals1: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals1,
+    roundThreshold2: DEFAULT_BREAKDOWN_SETTINGS.roundThreshold2,
+    roundDecimals2: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals2,
+    roundDecimals3: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals3,
+    subjectOrder: [],
+    replacements: [],
+    unitOrder: [],
+    unitReplacements: [],
+    partTitlesOn: DEFAULT_BREAKDOWN_SETTINGS.partTitlesOn,
+    continuousPages: DEFAULT_BREAKDOWN_SETTINGS.continuousPages,
+    partTitles: DEFAULT_BREAKDOWN_SETTINGS.partTitles,
+    detailsPerPage: DEFAULT_BREAKDOWN_SETTINGS.detailsPerPage,
+    detailsPerPageLater: DEFAULT_BREAKDOWN_SETTINGS.detailsPerPageLater,
+    workCategory: "建築主体工事",
+  };
+}
+
+function parseDefaultBreakdownSettings(
+  json: string,
+  defaults: BreakdownSettingsRecord,
+): BreakdownSettingsRecord | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    return null;
+
+  const value = parsed as Record<string, unknown>;
+  const numberField = (key: string, fallback: number): number => {
+    const field = value[key];
+    return typeof field === "number" && Number.isFinite(field)
+      ? field
+      : fallback;
+  };
+  const stringField = (key: string, fallback: string): string => {
+    const field = value[key];
+    return typeof field === "string" ? field : fallback;
+  };
+  const booleanField = (key: string, fallback: boolean): boolean => {
+    const field = value[key];
+    return typeof field === "boolean" ? field : fallback;
+  };
+  const arrayField = <T>(key: string, fallback: T[]): T[] => {
+    const field = value[key];
+    return Array.isArray(field) ? (field as T[]) : fallback;
+  };
+
+  return {
+    ...defaults,
+    layout: numberField("layout", defaults.layout),
+    namePattern: numberField("namePattern", defaults.namePattern),
+    nameWidth: stringField("nameWidth", defaults.nameWidth),
+    descriptionCharWidth: stringField(
+      "descriptionCharWidth",
+      defaults.descriptionCharWidth,
+    ),
+    descriptionWidth: numberField(
+      "descriptionWidth",
+      defaults.descriptionWidth,
+    ),
+    roundThreshold1: numberField("roundThreshold1", defaults.roundThreshold1),
+    roundDecimals1: numberField("roundDecimals1", defaults.roundDecimals1),
+    roundThreshold2: numberField("roundThreshold2", defaults.roundThreshold2),
+    roundDecimals2: numberField("roundDecimals2", defaults.roundDecimals2),
+    roundDecimals3: numberField("roundDecimals3", defaults.roundDecimals3),
+    subjectOrder: arrayField("subjectOrder", defaults.subjectOrder),
+    replacements: arrayField("replacements", defaults.replacements),
+    unitOrder: arrayField("unitOrder", defaults.unitOrder),
+    unitReplacements: arrayField("unitReplacements", defaults.unitReplacements),
+    partTitlesOn: booleanField("partTitlesOn", defaults.partTitlesOn),
+    continuousPages: booleanField("continuousPages", defaults.continuousPages),
+    partTitles: arrayField("partTitles", defaults.partTitles),
+    detailsPerPage: numberField("detailsPerPage", defaults.detailsPerPage),
+    detailsPerPageLater: numberField(
+      "detailsPerPageLater",
+      defaults.detailsPerPageLater,
+    ),
+    workCategory: stringField("workCategory", defaults.workCategory),
+  };
+}
+
+function writeBreakdownSettings(
+  db: AppDatabase,
+  settings: BreakdownSettingsRecord,
+): void {
+  db.update(projectBreakdownSettings)
+    .set({
+      layout: settings.layout,
+      namePattern: settings.namePattern,
+      nameWidth: settings.nameWidth,
+      descriptionCharWidth: settings.descriptionCharWidth,
+      descriptionWidth: clampDescriptionWidth(settings.descriptionWidth),
+      roundThreshold1: settings.roundThreshold1,
+      roundDecimals1: settings.roundDecimals1,
+      roundThreshold2: settings.roundThreshold2,
+      roundDecimals2: settings.roundDecimals2,
+      roundDecimals3: settings.roundDecimals3,
+      subjectOrderJson: JSON.stringify(settings.subjectOrder),
+      replacementsJson: JSON.stringify(settings.replacements),
+      unitOrderJson: JSON.stringify(settings.unitOrder),
+      unitReplacementsJson: JSON.stringify(settings.unitReplacements),
+      partTitlesOn: settings.partTitlesOn ? 1 : 0,
+      continuousPages: settings.continuousPages ? 1 : 0,
+      partTitlesJson: JSON.stringify(settings.partTitles),
+      detailsPerPage: pageCount(
+        settings.detailsPerPage,
+        DEFAULT_BREAKDOWN_SETTINGS.detailsPerPage,
+      ),
+      detailsPerPageLater: pageCount(
+        settings.detailsPerPageLater,
+        DEFAULT_BREAKDOWN_SETTINGS.detailsPerPageLater,
+      ),
+      workCategory: settings.workCategory,
+    })
+    .where(eq(projectBreakdownSettings.projectId, settings.projectId))
+    .run();
+}
+
 /** 部屋別集計の並びに使う、部位別入力表に出てくる部屋名の順 */
 function roomOrderOf(db: AppDatabase, projectId: number): string[] {
   const order: string[] = [];
@@ -111,29 +246,22 @@ export function getBreakdownSettings(
     .get();
   if (!row) {
     db.insert(projectBreakdownSettings).values({ projectId }).run();
-    return {
-      projectId,
-      layout: DEFAULT_BREAKDOWN_SETTINGS.layout,
-      namePattern: DEFAULT_BREAKDOWN_SETTINGS.namePattern,
-      nameWidth: DEFAULT_BREAKDOWN_SETTINGS.nameWidth,
-      descriptionCharWidth: DEFAULT_BREAKDOWN_SETTINGS.descriptionCharWidth,
-      descriptionWidth: DEFAULT_BREAKDOWN_SETTINGS.descriptionWidth,
-      roundThreshold1: DEFAULT_BREAKDOWN_SETTINGS.roundThreshold1,
-      roundDecimals1: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals1,
-      roundThreshold2: DEFAULT_BREAKDOWN_SETTINGS.roundThreshold2,
-      roundDecimals2: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals2,
-      roundDecimals3: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals3,
-      subjectOrder: [],
-      replacements: [],
-      unitOrder: [],
-      unitReplacements: [],
-      partTitlesOn: DEFAULT_BREAKDOWN_SETTINGS.partTitlesOn,
-      continuousPages: DEFAULT_BREAKDOWN_SETTINGS.continuousPages,
-      partTitles: DEFAULT_BREAKDOWN_SETTINGS.partTitles,
-      detailsPerPage: DEFAULT_BREAKDOWN_SETTINGS.detailsPerPage,
-      detailsPerPageLater: DEFAULT_BREAKDOWN_SETTINGS.detailsPerPageLater,
-      workCategory: "建築主体工事",
-    };
+    const defaults = defaultBreakdownSettingsRecord(projectId);
+    const savedDefaults = db
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.key, BREAKDOWN_DEFAULT_SETTINGS_KEY))
+      .get();
+    if (!savedDefaults) return defaults;
+
+    const copiedDefaults = parseDefaultBreakdownSettings(
+      savedDefaults.valueJson,
+      defaults,
+    );
+    if (!copiedDefaults) return defaults;
+
+    writeBreakdownSettings(db, copiedDefaults);
+    return getBreakdownSettings(db, projectId);
   }
   return {
     projectId,
@@ -171,38 +299,27 @@ export function saveBreakdownSettings(
   settings: BreakdownSettingsRecord,
 ): BreakdownSettingsRecord {
   getBreakdownSettings(db, settings.projectId);
-  db.update(projectBreakdownSettings)
-    .set({
-      layout: settings.layout,
-      namePattern: settings.namePattern,
-      nameWidth: settings.nameWidth,
-      descriptionCharWidth: settings.descriptionCharWidth,
-      descriptionWidth: clampDescriptionWidth(settings.descriptionWidth),
-      roundThreshold1: settings.roundThreshold1,
-      roundDecimals1: settings.roundDecimals1,
-      roundThreshold2: settings.roundThreshold2,
-      roundDecimals2: settings.roundDecimals2,
-      roundDecimals3: settings.roundDecimals3,
-      subjectOrderJson: JSON.stringify(settings.subjectOrder),
-      replacementsJson: JSON.stringify(settings.replacements),
-      unitOrderJson: JSON.stringify(settings.unitOrder),
-      unitReplacementsJson: JSON.stringify(settings.unitReplacements),
-      partTitlesOn: settings.partTitlesOn ? 1 : 0,
-      continuousPages: settings.continuousPages ? 1 : 0,
-      partTitlesJson: JSON.stringify(settings.partTitles),
-      detailsPerPage: pageCount(
-        settings.detailsPerPage,
-        DEFAULT_BREAKDOWN_SETTINGS.detailsPerPage,
-      ),
-      detailsPerPageLater: pageCount(
-        settings.detailsPerPageLater,
-        DEFAULT_BREAKDOWN_SETTINGS.detailsPerPageLater,
-      ),
-      workCategory: settings.workCategory,
-    })
-    .where(eq(projectBreakdownSettings.projectId, settings.projectId))
-    .run();
+  writeBreakdownSettings(db, settings);
   return getBreakdownSettings(db, settings.projectId);
+}
+
+export function saveBreakdownSettingsAsDefault(
+  db: AppDatabase,
+  projectId: number,
+): void {
+  const { projectId: _projectId, ...settings } = getBreakdownSettings(
+    db,
+    projectId,
+  );
+  void _projectId;
+  const valueJson = JSON.stringify(settings);
+  db.insert(appSettings)
+    .values({ key: BREAKDOWN_DEFAULT_SETTINGS_KEY, valueJson })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: { valueJson },
+    })
+    .run();
 }
 
 function toCoreSettings(record: BreakdownSettingsRecord): BreakdownSettings {

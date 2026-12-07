@@ -16,15 +16,21 @@ import {
   confirmBreakdownVersion,
   deleteBreakdownVersion,
   getBreakdown,
+  getBreakdownSettings,
   listBreakdownVersions,
   saveBreakdownRows,
   saveBreakdownSettings,
+  saveBreakdownSettingsAsDefault,
   transferBreakdown,
 } from "../../src/main/services/breakdownService";
 import { buildExport } from "../../src/main/services/breakdownExportService";
-import type { EstimateRowDraft } from "../../src/shared/types";
+import type {
+  BreakdownSettingsRecord,
+  EstimateRowDraft,
+} from "../../src/shared/types";
 import {
   BREAKDOWN_LAYOUT,
+  DEFAULT_BREAKDOWN_SETTINGS,
   applyTextSettingsToRows,
   relayoutBreakdownRows,
 } from "../../src/core/breakdown/breakdown";
@@ -52,6 +58,32 @@ function roomRow(part3: string): EstimateRowDraft {
     multiplier: 1,
     note: "",
     calcType: "room",
+  };
+}
+
+function builtinBreakdownSettings(projectId: number): BreakdownSettingsRecord {
+  return {
+    projectId,
+    layout: DEFAULT_BREAKDOWN_SETTINGS.layout,
+    namePattern: DEFAULT_BREAKDOWN_SETTINGS.namePattern,
+    nameWidth: DEFAULT_BREAKDOWN_SETTINGS.nameWidth,
+    descriptionCharWidth: DEFAULT_BREAKDOWN_SETTINGS.descriptionCharWidth,
+    descriptionWidth: DEFAULT_BREAKDOWN_SETTINGS.descriptionWidth,
+    roundThreshold1: DEFAULT_BREAKDOWN_SETTINGS.roundThreshold1,
+    roundDecimals1: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals1,
+    roundThreshold2: DEFAULT_BREAKDOWN_SETTINGS.roundThreshold2,
+    roundDecimals2: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals2,
+    roundDecimals3: DEFAULT_BREAKDOWN_SETTINGS.roundDecimals3,
+    subjectOrder: [],
+    replacements: [],
+    unitOrder: [],
+    unitReplacements: [],
+    partTitlesOn: DEFAULT_BREAKDOWN_SETTINGS.partTitlesOn,
+    continuousPages: DEFAULT_BREAKDOWN_SETTINGS.continuousPages,
+    partTitles: DEFAULT_BREAKDOWN_SETTINGS.partTitles,
+    detailsPerPage: DEFAULT_BREAKDOWN_SETTINGS.detailsPerPage,
+    detailsPerPageLater: DEFAULT_BREAKDOWN_SETTINGS.detailsPerPageLater,
+    workCategory: "建築主体工事",
   };
 }
 
@@ -155,6 +187,130 @@ describe("内訳書", () => {
     expect(getBreakdown(db, projectId).settings.descriptionCharWidth).toBe(
       "half",
     );
+  });
+
+  it("基本設定が無ければ新しい物件は組み込みの初期値で始まる", () => {
+    const newProjectId = createProject(db, "基本設定なし").id;
+
+    expect(getBreakdownSettings(db, newProjectId)).toEqual(
+      builtinBreakdownSettings(newProjectId),
+    );
+  });
+
+  it("保存した基本設定は新しい物件に一度だけ写し既存物件には反映しない", () => {
+    const existingProjectId = createProject(db, "先に設定を作った物件").id;
+    const existingSettings = getBreakdownSettings(db, existingProjectId);
+    const saved = saveBreakdownSettings(db, {
+      ...getBreakdownSettings(db, projectId),
+      layout: BREAKDOWN_LAYOUT.excel,
+      namePattern: 2,
+      nameWidth: "half",
+      descriptionCharWidth: "full",
+      descriptionWidth: 42,
+      roundThreshold1: 10,
+      roundDecimals1: 1,
+      roundThreshold2: 50,
+      roundDecimals2: 0,
+      roundDecimals3: 2,
+      subjectOrder: [12, 5],
+      replacements: [{ from: "旧", to: "新" }],
+      unitOrder: ["m2", "m"],
+      unitReplacements: [{ from: "m2", to: "㎡" }],
+      partTitlesOn: true,
+      continuousPages: true,
+      partTitles: [{ from: 3, title: "仕上工事" }],
+      detailsPerPage: 20,
+      detailsPerPageLater: 15,
+      workCategory: "改修工事",
+    });
+
+    saveBreakdownSettingsAsDefault(db, projectId);
+
+    const defaultRow = db
+      .select()
+      .from(schema.appSettings)
+      .all()
+      .find((row) => row.key === "breakdownDefaultSettings");
+    expect(defaultRow).toBeDefined();
+    expect(JSON.parse(defaultRow?.valueJson ?? "{}")).not.toHaveProperty(
+      "projectId",
+    );
+
+    const newProjectId = createProject(db, "基本設定を写す物件").id;
+    expect(getBreakdownSettings(db, newProjectId)).toEqual({
+      ...saved,
+      projectId: newProjectId,
+    });
+    expect(getBreakdownSettings(db, projectId)).toEqual(saved);
+
+    const secondDefault = saveBreakdownSettings(db, {
+      ...saved,
+      nameWidth: "raw",
+      workCategory: "設備工事",
+    });
+    saveBreakdownSettingsAsDefault(db, projectId);
+
+    expect(getBreakdownSettings(db, newProjectId)).toEqual({
+      ...saved,
+      projectId: newProjectId,
+    });
+    expect(getBreakdownSettings(db, existingProjectId)).toEqual(
+      existingSettings,
+    );
+    expect(secondDefault.workCategory).toBe("設備工事");
+  });
+
+  it("壊れた基本設定JSONは組み込みの初期値を使う", () => {
+    const newProjectId = createProject(db, "壊れた基本設定").id;
+    db.insert(schema.appSettings)
+      .values({
+        key: "breakdownDefaultSettings",
+        valueJson: "{",
+      })
+      .run();
+
+    expect(getBreakdownSettings(db, newProjectId)).toEqual(
+      builtinBreakdownSettings(newProjectId),
+    );
+  });
+
+  it("基本設定の欠落・誤型の項目は組み込みの値に戻す", () => {
+    const missingFieldProjectId = createProject(db, "項目が無い基本設定").id;
+    db.insert(schema.appSettings)
+      .values({
+        key: "breakdownDefaultSettings",
+        valueJson: JSON.stringify({ nameWidth: "half" }),
+      })
+      .run();
+    const missingFieldSettings = getBreakdownSettings(
+      db,
+      missingFieldProjectId,
+    );
+    expect(missingFieldSettings.nameWidth).toBe("half");
+    expect(missingFieldSettings.descriptionCharWidth).toBe("raw");
+
+    const wrongTypeProjectId = createProject(db, "型が違う基本設定").id;
+    db.insert(schema.appSettings)
+      .values({
+        key: "breakdownDefaultSettings",
+        valueJson: JSON.stringify({
+          nameWidth: "full",
+          descriptionCharWidth: 3,
+        }),
+      })
+      .onConflictDoUpdate({
+        target: schema.appSettings.key,
+        set: {
+          valueJson: JSON.stringify({
+            nameWidth: "full",
+            descriptionCharWidth: 3,
+          }),
+        },
+      })
+      .run();
+    const wrongTypeSettings = getBreakdownSettings(db, wrongTypeProjectId);
+    expect(wrongTypeSettings.nameWidth).toBe("full");
+    expect(wrongTypeSettings.descriptionCharWidth).toBe("raw");
   });
 
   it("部位Ⅱに仕分けた見出しも内訳書へ転記する", () => {

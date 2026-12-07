@@ -187,6 +187,7 @@ import {
   listBreakdownVersions,
   saveBreakdownRows,
   saveBreakdownSettings,
+  saveBreakdownSettingsAsDefault,
   transferBreakdown,
 } from "./services/breakdownService";
 import { buildExport, writeExport } from "./services/breakdownExportService";
@@ -727,6 +728,11 @@ function registerIpcHandlers(): void {
     IPC.breakdownSaveSettings,
     (_event, settings: BreakdownSettingsRecord) =>
       saveBreakdownSettings(getDatabase(), settings),
+  );
+  ipcMain.handle(
+    IPC.breakdownSaveSettingsAsDefault,
+    (_event, projectId: number) =>
+      saveBreakdownSettingsAsDefault(getDatabase(), projectId),
   );
   ipcMain.handle(IPC.breakdownConfirm, (_event, versionId: number) =>
     confirmBreakdownVersion(getDatabase(), versionId),
