@@ -143,6 +143,20 @@ describe("内訳書", () => {
     expect(getBreakdown(db, projectId).settings.continuousPages).toBe(true);
   });
 
+  it("摘要の文字幅はrawが既定で保存後も読み込む", () => {
+    const initial = getBreakdown(db, projectId).settings;
+    expect(initial.descriptionCharWidth).toBe("raw");
+
+    const saved = saveBreakdownSettings(db, {
+      ...initial,
+      descriptionCharWidth: "half",
+    });
+    expect(saved.descriptionCharWidth).toBe("half");
+    expect(getBreakdown(db, projectId).settings.descriptionCharWidth).toBe(
+      "half",
+    );
+  });
+
   it("部位Ⅱに仕分けた見出しも内訳書へ転記する", () => {
     const view = transferBreakdown(db, projectId);
     expect(

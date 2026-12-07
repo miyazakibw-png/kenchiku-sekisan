@@ -1672,6 +1672,7 @@ describe("文字の変換", () => {
       replacements: [{ from: "*", to: "×" }],
       unitReplacements: [{ from: "ヶ所", to: "か所" }],
       nameWidth: "full",
+      descriptionCharWidth: "raw",
     });
 
     expect(converted).toHaveLength(rows.length);
@@ -1698,6 +1699,38 @@ describe("文字の変換", () => {
       descriptionLower: "15×10",
       unit: "",
     });
+  });
+
+  it("比較用の確定行にも摘要の置き換え後に文字幅を当てる", () => {
+    const rows = buildBreakdownRows(
+      [
+        item({
+          descriptionUpper: "ＡＢＣ*１",
+          descriptionLower: "カタカナ*２",
+        }),
+      ],
+      subjects,
+      DEFAULT_BREAKDOWN_SETTINGS,
+    );
+    const converted = applyTextSettingsToRows(rows, {
+      replacements: [{ from: "*", to: "✕" }],
+      unitReplacements: [],
+      nameWidth: "raw",
+      descriptionCharWidth: "half",
+    });
+    const upper = converted.find(
+      (row) => row.masterKey === "k1" && row.rowKind === "note",
+    );
+    const lower = converted.find(
+      (row) => row.masterKey === "k1" && row.rowKind === "detail",
+    );
+
+    expect(upper?.descriptionLower).toBe("ABC✕1");
+    expect(lower?.descriptionLower).toBe("ｶﾀｶﾅ✕2");
+    expect(
+      rows.find((row) => row.masterKey === "k1" && row.rowKind === "note")
+        ?.descriptionLower,
+    ).toBe("ＡＢＣ*１");
   });
 });
 
@@ -1911,6 +1944,44 @@ describe("内訳書の行づくり", () => {
       nameWidth: "half",
     });
     expect(half[1].nameLower).toBe("ﾒﾀｶﾗｰSK-FB");
+  });
+
+  it("摘要の置き換え後に上段・下段を全角・半角へそろえ、備考は変えない", () => {
+    const source = item({
+      descriptionUpper: "ＡＢＣ*１",
+      descriptionLower: "カタカナ*２",
+      remarksUpper: "ＡＢＣ*１",
+      remarksLower: "カタカナ*２",
+    });
+    const build = (descriptionCharWidth: string, replace = true) =>
+      buildBreakdownRows([source], subjects, {
+        ...DEFAULT_BREAKDOWN_SETTINGS,
+        layout: BREAKDOWN_LAYOUT.twoRow,
+        descriptionCharWidth,
+        replacements: replace ? [{ from: "*", to: "✕" }] : [],
+      });
+    const upperOf = (rows: ReturnType<typeof buildBreakdownRows>) =>
+      rows.find(
+        (row) => row.masterKey === source.masterKey && row.rowKind === "note",
+      )!;
+    const lowerOf = (rows: ReturnType<typeof buildBreakdownRows>) =>
+      rows.find(
+        (row) => row.masterKey === source.masterKey && row.rowKind === "detail",
+      )!;
+
+    const full = build("full");
+    expect(upperOf(full).descriptionLower).toBe("ＡＢＣ✕１");
+    expect(lowerOf(full).descriptionLower).toBe("カタカナ✕２");
+    expect(upperOf(full).remarksLower).toBe("ＡＢＣ*１");
+    expect(lowerOf(full).remarksLower).toBe("カタカナ*２");
+
+    const half = build("half");
+    expect(upperOf(half).descriptionLower).toBe("ABC✕1");
+    expect(lowerOf(half).descriptionLower).toBe("ｶﾀｶﾅ✕2");
+
+    const raw = build("raw", false);
+    expect(upperOf(raw).descriptionLower).toBe("ＡＢＣ*１");
+    expect(lowerOf(raw).descriptionLower).toBe("カタカナ*２");
   });
 
   it("名称パターンで部位＋名称にできる", () => {

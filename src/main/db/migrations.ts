@@ -1129,4 +1129,5 @@ ALTER TABLE m_subjects ADD COLUMN detail_first INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE project_masters ADD COLUMN detail_first INTEGER NOT NULL DEFAULT 0;
 `,
   `ALTER TABLE project_estimate_rows ADD COLUMN ceiling_height_formula TEXT NOT NULL DEFAULT '';`,
+  `ALTER TABLE project_breakdown_settings ADD COLUMN description_char_width TEXT NOT NULL DEFAULT 'raw';`,
 ];

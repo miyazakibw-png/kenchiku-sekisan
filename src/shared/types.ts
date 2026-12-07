@@ -1020,6 +1020,8 @@ export interface BreakdownSettingsRecord {
   namePattern: number;
   /** half / full / raw */
   nameWidth: string;
+  /** 摘要（上段・下段）の文字幅 half / full / raw */
+  descriptionCharWidth: string;
   /** 摘要を折り返す文字幅（全角2・半角1。0は折り返さない） */
   descriptionWidth: number;
   roundThreshold1: number;

@@ -95,6 +95,7 @@ describe("比較のエクセル掃き出し", () => {
       replacements: [{ from: "*", to: "×" }],
       unitReplacements: [{ from: "ヶ所", to: "か所" }],
       nameWidth: "raw",
+      descriptionCharWidth: "raw",
     };
     const left = row({
       descriptionLower: "ﾎﾟﾘｻﾙﾌｧｲﾄﾞ系 15×10",

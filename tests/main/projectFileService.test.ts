@@ -166,11 +166,11 @@ describe("1物件だけの掃き出しと読み込み", () => {
     expect(view.items[0].quantity).toBe(12);
   });
 
-  it("detail_first列と天井高さの式列がない旧形式ファイルは既定値で読み込む", () => {
+  it("新しい列がない旧形式ファイルは既定値で読み込む", () => {
     const legacyPath = join(dir, "legacy.sekisan");
     const legacy = new Database(legacyPath);
-    migrations.slice(0, -2).forEach((sql) => legacy.exec(sql));
-    legacy.pragma(`user_version = ${migrations.length - 2}`);
+    migrations.slice(0, -3).forEach((sql) => legacy.exec(sql));
+    legacy.pragma(`user_version = ${migrations.length - 3}`);
     const legacyProjectId = Number(
       legacy
         .prepare("INSERT INTO projects (management_no, name) VALUES (?, ?)")
@@ -186,12 +186,25 @@ describe("1物件だけの掃き出しと読み込み", () => {
         "INSERT INTO project_estimate_rows (project_id, part3, ceiling_height) VALUES (?, ?, ?)",
       )
       .run(legacyProjectId, "旧形式の部屋", 2.5);
+    legacy
+      .prepare(
+        "INSERT INTO project_breakdown_settings (project_id) VALUES (?)",
+      )
+      .run(legacyProjectId);
     const masterColumns = legacy
       .prepare("PRAGMA table_info(project_masters)")
       .all() as { name: string }[];
     expect(masterColumns.some((column) => column.name === "detail_first")).toBe(
       false,
     );
+    const breakdownColumns = legacy
+      .prepare("PRAGMA table_info(project_breakdown_settings)")
+      .all() as { name: string }[];
+    expect(
+      breakdownColumns.some(
+        (column) => column.name === "description_char_width",
+      ),
+    ).toBe(false);
     legacy.close();
 
     const imported = importProjectFile(from.sqlite, legacyPath, "add", () =>
@@ -207,6 +220,14 @@ describe("1物件だけの掃き出しと読み込み", () => {
       ceilingHeight: 2.5,
       ceilingHeightFormula: "",
     });
+    const settings = from.sqlite
+      .prepare(
+        "SELECT description_char_width FROM project_breakdown_settings WHERE project_id = ?",
+      )
+      .get(imported.projectId) as
+      | { description_char_width: string }
+      | undefined;
+    expect(settings?.description_char_width).toBe("raw");
   });
 
   it("同じ管理番号があるとき、置き換えると1件のまま入れ替わる", () => {

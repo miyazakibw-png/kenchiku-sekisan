@@ -67,6 +67,8 @@ export interface BreakdownSettings {
   namePattern: number;
   /** 名称（下段）の文字幅 half:半角 full:全角 raw:そのまま */
   nameWidth: string;
+  /** 摘要（上段・下段）の文字幅 half / full / raw */
+  descriptionCharWidth: string;
   /** 摘要を折り返す文字幅（全角2・半角1。0は折り返さない） */
   descriptionWidth: number;
   /** 数量の丸め：閾値1以上→桁数1、閾値2以上→桁数2、それ未満→桁数3 */
@@ -99,6 +101,7 @@ export const DEFAULT_BREAKDOWN_SETTINGS: BreakdownSettings = {
   layout: BREAKDOWN_LAYOUT.twoLine,
   namePattern: NAME_PATTERN.asIs,
   nameWidth: "raw",
+  descriptionCharWidth: "raw",
   descriptionWidth: 0,
   roundThreshold1: 100,
   roundDecimals1: 0,
@@ -766,13 +769,13 @@ function detailRows(
       aggregateItemId: item.id,
       partName: item.partName,
       name: applyWidth(item.name, settings.nameWidth),
-      descriptionUpper: applyReplacements(
-        item.descriptionUpper,
-        settings.replacements,
+      descriptionUpper: applyWidth(
+        applyReplacements(item.descriptionUpper, settings.replacements),
+        settings.descriptionCharWidth,
       ),
-      descriptionLower: applyReplacements(
-        item.descriptionLower,
-        settings.replacements,
+      descriptionLower: applyWidth(
+        applyReplacements(item.descriptionLower, settings.replacements),
+        settings.descriptionCharWidth,
       ),
       remarksUpper: item.remarksUpper,
       remarksLower: item.remarksLower,
@@ -1362,13 +1365,14 @@ type BreakdownRowLike = Omit<
   wrapOrderUpper?: number;
 };
 
-/** 比較のとき、確定回の明細にも今の文字の設定（置き換え・単位・全角半角）を当てる。保存してある行は変えない */
+/** 比較のとき、確定回の明細にも今の文字の設定（置き換え・単位・名称や摘要の全角半角）を当てる。保存してある行は変えない */
 export function applyTextSettingsToRows<T extends BreakdownRowLike>(
   rows: readonly T[],
   settings: {
     replacements: readonly TextReplacement[];
     unitReplacements: readonly TextReplacement[];
     nameWidth: string;
+    descriptionCharWidth: string;
   },
 ): T[] {
   const applyNameWidth = (value: string, partName: string): string => {
@@ -1387,13 +1391,13 @@ export function applyTextSettingsToRows<T extends BreakdownRowLike>(
       ...row,
       nameUpper: applyNameWidth(row.nameUpper, row.partName),
       nameLower: applyNameWidth(row.nameLower, row.partName),
-      descriptionUpper: applyReplacements(
-        row.descriptionUpper,
-        settings.replacements,
+      descriptionUpper: applyWidth(
+        applyReplacements(row.descriptionUpper, settings.replacements),
+        settings.descriptionCharWidth,
       ),
-      descriptionLower: applyReplacements(
-        row.descriptionLower,
-        settings.replacements,
+      descriptionLower: applyWidth(
+        applyReplacements(row.descriptionLower, settings.replacements),
+        settings.descriptionCharWidth,
       ),
       unit:
         row.unit === ""

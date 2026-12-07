@@ -918,6 +918,9 @@ export const projectBreakdownSettings = sqliteTable(
     namePattern: integer("name_pattern").notNull().default(1),
     /** half:半角 full:全角 raw:そのまま */
     nameWidth: text("name_width").notNull().default("raw"),
+    descriptionCharWidth: text("description_char_width")
+      .notNull()
+      .default("raw"),
     descriptionWidth: integer("description_width").notNull().default(0),
     roundThreshold1: real("round_threshold1").notNull().default(100),
     roundDecimals1: integer("round_decimals1").notNull().default(0),

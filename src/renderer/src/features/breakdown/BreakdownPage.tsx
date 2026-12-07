@@ -48,6 +48,7 @@ const EMPTY_SETTINGS: BreakdownSettingsRecord = {
   layout: BREAKDOWN_LAYOUT.twoLine,
   namePattern: NAME_PATTERN.asIs,
   nameWidth: "raw",
+  descriptionCharWidth: "raw",
   descriptionWidth: 0,
   roundThreshold1: 100,
   roundDecimals1: 0,
@@ -1149,6 +1150,19 @@ export default function BreakdownPage({ project, onBack }: Props): JSX.Element {
             <select
               value={settings.nameWidth}
               onChange={(e) => void saveSettings({ nameWidth: e.target.value })}
+            >
+              <option value="raw">そのまま</option>
+              <option value="half">半角</option>
+              <option value="full">全角</option>
+            </select>
+          </label>
+          <label>
+            摘要
+            <select
+              value={settings.descriptionCharWidth}
+              onChange={(e) =>
+                void saveSettings({ descriptionCharWidth: e.target.value })
+              }
             >
               <option value="raw">そのまま</option>
               <option value="half">半角</option>

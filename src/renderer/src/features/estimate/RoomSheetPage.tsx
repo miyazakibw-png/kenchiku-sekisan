@@ -6055,7 +6055,8 @@ export default function RoomSheetPage({
         </button>
         <h2>部屋別計算書</h2>
         <span className="project">
-          {project.managementNo} {roomName || "（部屋名なし）"}
+          {project.managementNo} {roomName || "（部屋名なし）"}　倍数{" "}
+          {String(row.multiplier)}
         </span>
         <label>
           天井高さ
