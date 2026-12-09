@@ -5,6 +5,7 @@ import {
   ceilingBoundaries,
   ceilingElement,
   ceilingLines,
+  isPrintableCeilingItem,
   elementCenterline,
   pointOnPath,
   resolveCeilingAnchor,
@@ -45,6 +46,34 @@ function element(
 }
 
 describe("天井伏図", () => {
+  it("印刷に出す下がり天井・梁型の行を数量から判定する", () => {
+    const solved = shape();
+    const free = {
+      a: { edgeId: solved.edges[0].id, rate: 0 },
+      b: { edgeId: solved.edges[1].id, rate: 1 },
+    };
+    const items = ceilingQuantities(
+      [
+        element("dropCeiling", null, { free: null, length: null }),
+        element("dropCeiling", null, { free: null, length: 1.5 }),
+        element("dropCeiling", null, { free }),
+        element("dropCeiling", solved.edges[0].id, {
+          free: null,
+          length: null,
+        }),
+      ],
+      solved,
+      2.7,
+    ).items;
+
+    expect(items.map(isPrintableCeilingItem)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
   it("壁付き梁型は沿う壁の長さを引き継ぎ、面積は梁底＋見付1面", () => {
     const solved = shape();
     const wall = solved.edges[0];

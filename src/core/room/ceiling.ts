@@ -75,6 +75,11 @@ export interface CeilingElementResult {
   area: number | null;
 }
 
+/** 印刷に出す天井伏図の行か。沿う壁が無く（指定なし・無い壁）自由線でもなく長さも空の行は、線も数量も無いので出さない */
+export function isPrintableCeilingItem(item: CeilingElementResult): boolean {
+  return (item.element.free ?? null) !== null || item.length !== null;
+}
+
 export interface CeilingPoint {
   x: number;
   y: number;

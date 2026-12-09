@@ -89,6 +89,7 @@ import {
   scaleCeiling,
   shiftCeiling,
   ceilingQuantities,
+  isPrintableCeilingItem,
   ceilingSymbols,
   ceilingLines as buildCeilingLines,
   ceilingBoundaries,
@@ -1276,6 +1277,9 @@ export default function RoomSheetPage({
     () => ceilingQuantities(ceiling, solved, ceilingHeight, codes.heights),
     [ceiling, codes.heights, solved, ceilingHeight],
   );
+  const ceilingTableItems = ceilingResult.items
+    .map((item, itemNo) => ({ item, itemNo }))
+    .filter(({ item }) => !printMode || isPrintableCeilingItem(item));
   // 梁型・下がり壁で何本にも分かれている下がり天井（別々の行に分けられる）
   const splitCeiling = useMemo(
     () =>
@@ -5285,426 +5289,433 @@ export default function RoomSheetPage({
             </label>
             <span className="dim">＋で足す行に入ります（空欄＝自動）</span>
           </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th className="ceiling-actions" />
-                <th className="no">番号</th>
-                <th>種別</th>
-                <th>沿う壁</th>
-                <th className="num">長さ</th>
-                <th className="num" title="梁幅・下がり天井の見付">
-                  Ｗ幅
-                </th>
-                <th
-                  className="num"
-                  title="梁せい・下がり壁の高さ（入れると壁の高さは自動）"
-                >
-                  Ｈ高さ
-                </th>
-                <th className="num">壁からの離れ</th>
-                <th
-                  className="num"
-                  title="その梁・下がり壁が取りつく天井の高さ。空なら自動（下がり天井の中なら下がった天井）"
-                >
-                  取りつく天井(m)
-                </th>
-                <th
-                  className="num"
-                  title="取りつく天井高さ−Ｈ。ここに入れるとＨが自動で合います"
-                >
-                  壁高さ(m)
-                </th>
-                <th className="num" title="部屋の天井高さからの下がり">
-                  下がり(m)
-                </th>
-                <th className="num">面積(㎡)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ceilingResult.items.map((item, itemNo) => {
-                const element = item.element;
-                return (
-                  <tr
-                    key={element.id}
-                    className={pickedCeiling === element.id ? "picked" : ""}
-                    onClick={() => setPickedCeiling(element.id)}
+          {(!printMode || ceilingTableItems.length > 0) && (
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th className="ceiling-actions" />
+                  <th className="no">番号</th>
+                  <th>種別</th>
+                  <th>沿う壁</th>
+                  <th className="num">長さ</th>
+                  <th className="num" title="梁幅・下がり天井の見付">
+                    Ｗ幅
+                  </th>
+                  <th
+                    className="num"
+                    title="梁せい・下がり壁の高さ（入れると壁の高さは自動）"
                   >
-                    <td className="ceiling-actions">
-                      {(() => {
-                        const parts = splitCeiling.get(element.id) ?? null;
-                        return parts === null ? null : (
+                    Ｈ高さ
+                  </th>
+                  <th className="num">壁からの離れ</th>
+                  <th
+                    className="num"
+                    title="その梁・下がり壁が取りつく天井の高さ。空なら自動（下がり天井の中なら下がった天井）"
+                  >
+                    取りつく天井(m)
+                  </th>
+                  <th
+                    className="num"
+                    title="取りつく天井高さ−Ｈ。ここに入れるとＨが自動で合います"
+                  >
+                    壁高さ(m)
+                  </th>
+                  <th className="num" title="部屋の天井高さからの下がり">
+                    下がり(m)
+                  </th>
+                  <th className="num">面積(㎡)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ceilingTableItems.map(({ item, itemNo }) => {
+                  const element = item.element;
+                  return (
+                    <tr
+                      key={element.id}
+                      className={pickedCeiling === element.id ? "picked" : ""}
+                      onClick={() => setPickedCeiling(element.id)}
+                    >
+                      <td className="ceiling-actions">
+                        {(() => {
+                          const parts = splitCeiling.get(element.id) ?? null;
+                          return parts === null ? null : (
+                            <button
+                              type="button"
+                              title={`梁型・下がり壁で分かれている${parts.length}本を別々の下がり天井の行にします（片側だけ消す・高さを変えるとき）`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                changeCeiling((current) =>
+                                  current.flatMap((each) =>
+                                    each.id === element.id ? parts : [each],
+                                  ),
+                                );
+                                setPickedCeiling(parts[0].id);
+                              }}
+                            >
+                              ✂ {parts.length}本に分ける
+                            </button>
+                          );
+                        })()}
+                        {element.range ? (
                           <button
                             type="button"
-                            title={`梁型・下がり壁で分かれている${parts.length}本を別々の下がり天井の行にします（片側だけ消す・高さを変えるとき）`}
+                            title="範囲を外して壁から壁までの下がり天井に戻します"
                             onClick={(e) => {
                               e.stopPropagation();
-                              changeCeiling((current) =>
-                                current.flatMap((each) =>
-                                  each.id === element.id ? parts : [each],
-                                ),
-                              );
-                              setPickedCeiling(parts[0].id);
+                              updateCeiling(element.id, { range: null });
                             }}
                           >
-                            ✂ {parts.length}本に分ける
+                            ↔ 壁まで
                           </button>
-                        );
-                      })()}
-                      {element.range ? (
+                        ) : null}
                         <button
                           type="button"
-                          title="範囲を外して壁から壁までの下がり天井に戻します"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateCeiling(element.id, { range: null });
+                          title={
+                            element.range
+                              ? "この範囲の下がり天井だけ消す"
+                              : "この行を消す"
+                          }
+                          onClick={() =>
+                            changeCeiling((current) =>
+                              current.filter((each) => each.id !== element.id),
+                            )
+                          }
+                        >
+                          🗑
+                        </button>
+                      </td>
+                      <td className="no">{itemNo + 1}</td>
+                      <td>
+                        <select
+                          value={element.kind}
+                          onChange={(e) =>
+                            updateCeiling(element.id, {
+                              kind: e.target.value as CeilingElementKind,
+                            })
+                          }
+                        >
+                          {(
+                            Object.keys(
+                              CEILING_KIND_LABEL,
+                            ) as CeilingElementKind[]
+                          ).map((kind) => (
+                            <option key={kind} value={kind}>
+                              {CEILING_KIND_LABEL[kind]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          value={
+                            element.free !== null && element.free !== undefined
+                              ? "__free__"
+                              : (element.edgeId ?? "")
+                          }
+                          onChange={(e) => {
+                            // 範囲は元の壁の角から測っているので、壁を変えたら壁から壁までに戻す
+                            if (
+                              e.target.value === "__free__" &&
+                              element.kind === "dropCeiling"
+                            ) {
+                              updateCeiling(element.id, {
+                                edgeId: null,
+                                range: null,
+                                free: defaultFree(),
+                              });
+                              return;
+                            }
+                            updateCeiling(element.id, {
+                              edgeId:
+                                e.target.value === "" ? null : e.target.value,
+                              range: null,
+                              free: null,
+                            });
                           }}
                         >
-                          ↔ 壁まで
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        title={
-                          element.range
-                            ? "この範囲の下がり天井だけ消す"
-                            : "この行を消す"
-                        }
-                        onClick={() =>
-                          changeCeiling((current) =>
-                            current.filter((each) => each.id !== element.id),
-                          )
-                        }
-                      >
-                        🗑
-                      </button>
-                    </td>
-                    <td className="no">{itemNo + 1}</td>
-                    <td>
-                      <select
-                        value={element.kind}
-                        onChange={(e) =>
-                          updateCeiling(element.id, {
-                            kind: e.target.value as CeilingElementKind,
-                          })
-                        }
-                      >
-                        {(
-                          Object.keys(
-                            CEILING_KIND_LABEL,
-                          ) as CeilingElementKind[]
-                        ).map((kind) => (
-                          <option key={kind} value={kind}>
-                            {CEILING_KIND_LABEL[kind]}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <select
-                        value={
-                          element.free !== null && element.free !== undefined
-                            ? "__free__"
-                            : (element.edgeId ?? "")
-                        }
-                        onChange={(e) => {
-                          // 範囲は元の壁の角から測っているので、壁を変えたら壁から壁までに戻す
-                          if (
-                            e.target.value === "__free__" &&
-                            element.kind === "dropCeiling"
-                          ) {
-                            updateCeiling(element.id, {
-                              edgeId: null,
-                              range: null,
-                              free: defaultFree(),
-                            });
-                            return;
-                          }
-                          updateCeiling(element.id, {
-                            edgeId:
-                              e.target.value === "" ? null : e.target.value,
-                            range: null,
-                            free: null,
-                          });
-                        }}
-                      >
-                        <option value="">指定なし</option>
-                        {wallEdges.map((line, wallIndex) => (
-                          <option key={line.id} value={line.id}>
-                            壁{wallIndex + 1}（{formatNumber(line.resolved, 2)}
-                            ）
-                          </option>
-                        ))}
-                        {(element.kind === "dropCeiling" ||
-                          (element.free !== null &&
-                            element.free !== undefined)) && (
-                          <option value="__free__">
-                            自由線（辺・独立柱・梁型の上の2点）
-                          </option>
-                        )}
-                      </select>
-                      {element.free !== null && element.free !== undefined
-                        ? (["a", "b"] as const).map((side) => {
-                            const anchor = element.free?.[side];
-                            if (anchor === undefined) return null;
-                            const anchorEdge = solved.edges.find(
-                              (row) => row.id === anchor.edgeId,
-                            );
-                            const edgeLength = anchorEdge?.resolved ?? 0;
-                            return (
-                              <span key={side} className="ceiling-anchor">
-                                {side === "a" ? "①" : "②"}
-                                <select
-                                  value={anchor.edgeId}
-                                  onChange={(e) =>
-                                    setFreeAnchor(element, side, {
-                                      edgeId: e.target.value,
-                                      columnId: null,
-                                      elementId: null,
-                                      elementRate: undefined,
-                                    })
-                                  }
-                                >
-                                  {solved.edges.map((row, edgeIndex) => (
-                                    <option key={row.id} value={row.id}>
-                                      辺{edgeIndex + 1}
-                                    </option>
-                                  ))}
-                                </select>
-                                の
-                                <input
-                                  className="num"
-                                  key={`${anchor.edgeId}-${anchor.rate}`}
-                                  defaultValue={formatNumber(
-                                    anchor.rate * edgeLength,
-                                    2,
-                                  )}
-                                  title="辺の始まりの角からの位置（m。0なら始まりの角）"
-                                  onBlur={(e) => {
-                                    const value = Number(e.target.value.trim());
-                                    if (Number.isNaN(value) || edgeLength <= 0)
-                                      return;
-                                    setFreeAnchor(element, side, {
-                                      rate: Math.max(
-                                        0,
-                                        Math.min(1, value / edgeLength),
-                                      ),
-                                      columnId: null,
-                                      elementId: null,
-                                      elementRate: undefined,
-                                    });
-                                  }}
-                                />
-                                m
-                                {(anchor.columnId ?? null) !== null && (
-                                  <button
-                                    type="button"
-                                    className="ceiling-anchor-column"
-                                    title={`独立柱${solved.columns.findIndex((col) => col.id === anchor.columnId) + 1 || "?"}の真ん中に付いています。押すと柱から外して、左の辺の位置に戻します`}
-                                    onClick={() =>
+                          <option value="">指定なし</option>
+                          {wallEdges.map((line, wallIndex) => (
+                            <option key={line.id} value={line.id}>
+                              壁{wallIndex + 1}（
+                              {formatNumber(line.resolved, 2)}）
+                            </option>
+                          ))}
+                          {(element.kind === "dropCeiling" ||
+                            (element.free !== null &&
+                              element.free !== undefined)) && (
+                            <option value="__free__">
+                              自由線（辺・独立柱・梁型の上の2点）
+                            </option>
+                          )}
+                        </select>
+                        {element.free !== null && element.free !== undefined
+                          ? (["a", "b"] as const).map((side) => {
+                              const anchor = element.free?.[side];
+                              if (anchor === undefined) return null;
+                              const anchorEdge = solved.edges.find(
+                                (row) => row.id === anchor.edgeId,
+                              );
+                              const edgeLength = anchorEdge?.resolved ?? 0;
+                              return (
+                                <span key={side} className="ceiling-anchor">
+                                  {side === "a" ? "①" : "②"}
+                                  <select
+                                    value={anchor.edgeId}
+                                    onChange={(e) =>
                                       setFreeAnchor(element, side, {
+                                        edgeId: e.target.value,
                                         columnId: null,
-                                      })
-                                    }
-                                  >
-                                    ⇒柱
-                                  </button>
-                                )}
-                                {(anchor.elementId ?? null) !== null && (
-                                  <button
-                                    type="button"
-                                    className="ceiling-anchor-column"
-                                    title="すでに引いた梁型の線の真ん中に付いています。押すと梁型から外して、左の辺の位置に戻します"
-                                    onClick={() =>
-                                      setFreeAnchor(element, side, {
                                         elementId: null,
                                         elementRate: undefined,
                                       })
                                     }
                                   >
-                                    ⇒梁
-                                  </button>
-                                )}
-                              </span>
+                                    {solved.edges.map((row, edgeIndex) => (
+                                      <option key={row.id} value={row.id}>
+                                        辺{edgeIndex + 1}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  の
+                                  <input
+                                    className="num"
+                                    key={`${anchor.edgeId}-${anchor.rate}`}
+                                    defaultValue={formatNumber(
+                                      anchor.rate * edgeLength,
+                                      2,
+                                    )}
+                                    title="辺の始まりの角からの位置（m。0なら始まりの角）"
+                                    onBlur={(e) => {
+                                      const value = Number(
+                                        e.target.value.trim(),
+                                      );
+                                      if (
+                                        Number.isNaN(value) ||
+                                        edgeLength <= 0
+                                      )
+                                        return;
+                                      setFreeAnchor(element, side, {
+                                        rate: Math.max(
+                                          0,
+                                          Math.min(1, value / edgeLength),
+                                        ),
+                                        columnId: null,
+                                        elementId: null,
+                                        elementRate: undefined,
+                                      });
+                                    }}
+                                  />
+                                  m
+                                  {(anchor.columnId ?? null) !== null && (
+                                    <button
+                                      type="button"
+                                      className="ceiling-anchor-column"
+                                      title={`独立柱${solved.columns.findIndex((col) => col.id === anchor.columnId) + 1 || "?"}の真ん中に付いています。押すと柱から外して、左の辺の位置に戻します`}
+                                      onClick={() =>
+                                        setFreeAnchor(element, side, {
+                                          columnId: null,
+                                        })
+                                      }
+                                    >
+                                      ⇒柱
+                                    </button>
+                                  )}
+                                  {(anchor.elementId ?? null) !== null && (
+                                    <button
+                                      type="button"
+                                      className="ceiling-anchor-column"
+                                      title="すでに引いた梁型の線の真ん中に付いています。押すと梁型から外して、左の辺の位置に戻します"
+                                      onClick={() =>
+                                        setFreeAnchor(element, side, {
+                                          elementId: null,
+                                          elementRate: undefined,
+                                        })
+                                      }
+                                    >
+                                      ⇒梁
+                                    </button>
+                                  )}
+                                </span>
+                              );
+                            })
+                          : null}
+                      </td>
+                      <td>
+                        {element.kind === "dropCeiling" ||
+                        element.kind === "ceilingBeam" ? (
+                          // 図で止まったところまでの長さ（手入力できると図と合わなくなる）
+                          <span
+                            className="num"
+                            title={
+                              element.range
+                                ? `壁${wallEdges.findIndex((line) => line.id === element.edgeId) + 1}の始まりの角から ${formatNumber(element.range.from, 2)}～${formatNumber(element.range.to, 2)}m の範囲だけ（梁型で分けた下がり天井）`
+                                : "自動（図に出る段差の線の長さ。突き当たる壁・自分より低い下がり天井・梁型まで）"
+                            }
+                          >
+                            {formatNumber(item.length, 2)}
+                            {element.range ? (
+                              <small className="ceiling-range">
+                                {" "}
+                                {formatNumber(element.range.from, 2)}～
+                                {formatNumber(element.range.to, 2)}
+                              </small>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <input
+                            className="num"
+                            defaultValue={
+                              element.length === null
+                                ? ""
+                                : formatNumber(element.length, 2)
+                            }
+                            placeholder={formatNumber(item.length, 2)}
+                            title="空欄なら沿う壁の長さ"
+                            onBlur={(e) => {
+                              const value = ceilingNumber(e.target.value);
+                              if (value !== undefined)
+                                updateCeiling(element.id, { length: value });
+                            }}
+                          />
+                        )}
+                      </td>
+                      <td>
+                        <input
+                          className="num"
+                          defaultValue={
+                            element.width === null
+                              ? ""
+                              : formatNumber(element.width, 2)
+                          }
+                          onBlur={(e) => {
+                            const value = ceilingNumber(e.target.value);
+                            if (value !== undefined)
+                              updateCeiling(element.id, { width: value });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="num"
+                          defaultValue={
+                            element.height === null ||
+                            element.height === undefined
+                              ? ""
+                              : formatNumber(element.height, 2)
+                          }
+                          title="Ｈ（梁せい・下がり壁の高さ・下がり天井の下がり）。入れると壁高さは取りつく天井から自動で決まります"
+                          onBlur={(e) => {
+                            const value = ceilingNumber(e.target.value);
+                            if (value !== undefined)
+                              updateCeiling(element.id, {
+                                height: value,
+                                ceilingHeight: null,
+                              });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        {element.free !== null &&
+                        element.free !== undefined &&
+                        element.kind === "dropCeiling" ? (
+                          <span
+                            className="num"
+                            title="自由線は両端の位置で決まります（「沿う壁」で壁に戻すと離れが使えます）"
+                          >
+                            ―
+                          </span>
+                        ) : (
+                          <input
+                            className="num"
+                            defaultValue={
+                              element.offset === null
+                                ? ""
+                                : formatNumber(element.offset, 2)
+                            }
+                            onBlur={(e) => {
+                              const value = ceilingNumber(e.target.value);
+                              if (value !== undefined)
+                                updateCeiling(element.id, { offset: value });
+                            }}
+                          />
+                        )}
+                      </td>
+                      <td>
+                        <input
+                          className="num"
+                          key={`base-${element.id}-${item.baseHeight ?? ""}`}
+                          defaultValue={
+                            element.baseHeight === null ||
+                            element.baseHeight === undefined
+                              ? ""
+                              : formatNumber(element.baseHeight, 2)
+                          }
+                          placeholder={formatNumber(item.baseHeight, 2)}
+                          title="空なら自動（その位置の天井。梁の前に下がり天井があればその高さ）"
+                          onBlur={(e) => {
+                            const value = ceilingNumber(e.target.value);
+                            if (value !== undefined)
+                              updateCeiling(element.id, { baseHeight: value });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="num"
+                          key={`wall-${element.id}-${item.wallHeight ?? ""}`}
+                          defaultValue={formatNumber(item.wallHeight, 2)}
+                          title="取りつく天井高さ−Ｈ。ここを直すとＨが自動で合います"
+                          onBlur={(e) => {
+                            const value = ceilingNumber(e.target.value);
+                            if (value === undefined) return;
+                            if (value === null) {
+                              updateCeiling(element.id, {
+                                height: null,
+                                ceilingHeight: null,
+                              });
+                              return;
+                            }
+                            // 壁高さを入れたらＨ（梁せい・下がり）を合わせる
+                            updateCeiling(
+                              element.id,
+                              item.baseHeight === null
+                                ? { ceilingHeight: value, height: null }
+                                : {
+                                    height: round2(item.baseHeight - value),
+                                    ceilingHeight: null,
+                                  },
                             );
-                          })
-                        : null}
-                    </td>
-                    <td>
-                      {element.kind === "dropCeiling" ||
-                      element.kind === "ceilingBeam" ? (
-                        // 図で止まったところまでの長さ（手入力できると図と合わなくなる）
-                        <span
-                          className="num"
-                          title={
-                            element.range
-                              ? `壁${wallEdges.findIndex((line) => line.id === element.edgeId) + 1}の始まりの角から ${formatNumber(element.range.from, 2)}～${formatNumber(element.range.to, 2)}m の範囲だけ（梁型で分けた下がり天井）`
-                              : "自動（図に出る段差の線の長さ。突き当たる壁・自分より低い下がり天井・梁型まで）"
-                          }
-                        >
-                          {formatNumber(item.length, 2)}
-                          {element.range ? (
-                            <small className="ceiling-range">
-                              {" "}
-                              {formatNumber(element.range.from, 2)}～
-                              {formatNumber(element.range.to, 2)}
-                            </small>
-                          ) : null}
-                        </span>
-                      ) : (
-                        <input
-                          className="num"
-                          defaultValue={
-                            element.length === null
-                              ? ""
-                              : formatNumber(element.length, 2)
-                          }
-                          placeholder={formatNumber(item.length, 2)}
-                          title="空欄なら沿う壁の長さ"
-                          onBlur={(e) => {
-                            const value = ceilingNumber(e.target.value);
-                            if (value !== undefined)
-                              updateCeiling(element.id, { length: value });
                           }}
                         />
-                      )}
-                    </td>
-                    <td>
-                      <input
-                        className="num"
-                        defaultValue={
-                          element.width === null
-                            ? ""
-                            : formatNumber(element.width, 2)
-                        }
-                        onBlur={(e) => {
-                          const value = ceilingNumber(e.target.value);
-                          if (value !== undefined)
-                            updateCeiling(element.id, { width: value });
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="num"
-                        defaultValue={
-                          element.height === null ||
-                          element.height === undefined
-                            ? ""
-                            : formatNumber(element.height, 2)
-                        }
-                        title="Ｈ（梁せい・下がり壁の高さ・下がり天井の下がり）。入れると壁高さは取りつく天井から自動で決まります"
-                        onBlur={(e) => {
-                          const value = ceilingNumber(e.target.value);
-                          if (value !== undefined)
-                            updateCeiling(element.id, {
-                              height: value,
-                              ceilingHeight: null,
-                            });
-                        }}
-                      />
-                    </td>
-                    <td>
-                      {element.free !== null &&
-                      element.free !== undefined &&
-                      element.kind === "dropCeiling" ? (
-                        <span
-                          className="num"
-                          title="自由線は両端の位置で決まります（「沿う壁」で壁に戻すと離れが使えます）"
-                        >
-                          ―
-                        </span>
-                      ) : (
-                        <input
-                          className="num"
-                          defaultValue={
-                            element.offset === null
-                              ? ""
-                              : formatNumber(element.offset, 2)
-                          }
-                          onBlur={(e) => {
-                            const value = ceilingNumber(e.target.value);
-                            if (value !== undefined)
-                              updateCeiling(element.id, { offset: value });
-                          }}
-                        />
-                      )}
-                    </td>
-                    <td>
-                      <input
-                        className="num"
-                        key={`base-${element.id}-${item.baseHeight ?? ""}`}
-                        defaultValue={
-                          element.baseHeight === null ||
-                          element.baseHeight === undefined
-                            ? ""
-                            : formatNumber(element.baseHeight, 2)
-                        }
-                        placeholder={formatNumber(item.baseHeight, 2)}
-                        title="空なら自動（その位置の天井。梁の前に下がり天井があればその高さ）"
-                        onBlur={(e) => {
-                          const value = ceilingNumber(e.target.value);
-                          if (value !== undefined)
-                            updateCeiling(element.id, { baseHeight: value });
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="num"
-                        key={`wall-${element.id}-${item.wallHeight ?? ""}`}
-                        defaultValue={formatNumber(item.wallHeight, 2)}
-                        title="取りつく天井高さ−Ｈ。ここを直すとＨが自動で合います"
-                        onBlur={(e) => {
-                          const value = ceilingNumber(e.target.value);
-                          if (value === undefined) return;
-                          if (value === null) {
-                            updateCeiling(element.id, {
-                              height: null,
-                              ceilingHeight: null,
-                            });
-                            return;
-                          }
-                          // 壁高さを入れたらＨ（梁せい・下がり）を合わせる
-                          updateCeiling(
-                            element.id,
-                            item.baseHeight === null
-                              ? { ceilingHeight: value, height: null }
-                              : {
-                                  height: round2(item.baseHeight - value),
-                                  ceilingHeight: null,
-                                },
-                          );
-                        }}
-                      />
-                    </td>
-                    <td className="num">{formatNumber(item.drop, 2)}</td>
-                    <td className="num">
-                      {element.kind === "dropCeiling" ? (
-                        <input
-                          className="num"
-                          defaultValue={
-                            element.area === null
-                              ? ""
-                              : formatNumber(element.area, 2)
-                          }
-                          placeholder={formatNumber(item.area, 2)}
-                          title="下がり天井の段差の見付面積（空欄なら長さ×段差で自動）"
-                          onBlur={(e) => {
-                            const value = ceilingNumber(e.target.value);
-                            if (value !== undefined)
-                              updateCeiling(element.id, { area: value });
-                          }}
-                        />
-                      ) : (
-                        formatNumber(item.area, 2)
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="num">{formatNumber(item.drop, 2)}</td>
+                      <td className="num">
+                        {element.kind === "dropCeiling" ? (
+                          <input
+                            className="num"
+                            defaultValue={
+                              element.area === null
+                                ? ""
+                                : formatNumber(element.area, 2)
+                            }
+                            placeholder={formatNumber(item.area, 2)}
+                            title="下がり天井の段差の見付面積（空欄なら長さ×段差で自動）"
+                            onBlur={(e) => {
+                              const value = ceilingNumber(e.target.value);
+                              if (value !== undefined)
+                                updateCeiling(element.id, { area: value });
+                            }}
+                          />
+                        ) : (
+                          formatNumber(item.area, 2)
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
           {ceilingCodes.length > 0 && (
             <table className="grid ceiling-regions">
               <thead>
