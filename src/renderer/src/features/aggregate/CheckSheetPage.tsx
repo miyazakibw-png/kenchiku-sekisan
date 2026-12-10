@@ -8,6 +8,7 @@ import type {
 import {
   buildCheckSheet,
   describePartMap,
+  toCheckSheetDataTsv,
   toCheckSheetTsv,
 } from "../../../../core/aggregate/checkSheet";
 import { toHalfWidth } from "../../../../core/breakdown/breakdown";
@@ -121,6 +122,13 @@ export default function CheckSheetPage({
     setMessage("コピーしました（Excelへ貼り付けできます）");
   };
 
+  const copyData = async (): Promise<void> => {
+    await navigator.clipboard.writeText(toCheckSheetDataTsv(sheet));
+    setMessage(
+      "データ部をコピーしました（Excelの表の床の名称の欄へ貼り付けできます）",
+    );
+  };
+
   return (
     <div className="estimate-page check-sheet-page">
       <div className="toolbar">
@@ -157,6 +165,9 @@ export default function CheckSheetPage({
         </select>
         <button type="button" onClick={() => void copy()}>
           📋 Excelへコピー
+        </button>
+        <button type="button" onClick={() => void copyData()}>
+          📋 データ部だけコピー
         </button>
         <span className="message">
           {runs.length === 0 ? "先に集計処理を実行してください。" : message}

@@ -186,20 +186,11 @@ export function buildCheckSheet(
 }
 
 /**
- * Excelへ貼り付けるためのTSV。
- * 既存のExcel書式に合わせて、部位Ⅰ・部位Ⅱの後ろと各列の間に空欄を残し、
- * 部位Ⅰが変わるかたまりの前には部位Ⅰの見出し行を入れ、その他のかたまりの間には空行を入れる。
+ * チェック表のデータ行をTSV用のセル配列にする。
+ * 部位Ⅰが変わるかたまりの前には見出し行を入れ、その他のかたまりの間には空行を入れる。
  */
-export function toCheckSheetTsv(sheet: CheckSheet): string {
-  const lines: string[] = [];
-  const header1 = ["部位", "", ""];
-  const header2 = ["部位Ⅰ", "部位Ⅱ", ""];
-  sheet.parts.forEach((part) => {
-    header1.push(toHalfWidth(part.name), "", "", "");
-    header2.push("名称", "", "数量", "");
-  });
-  lines.push(header1.join("\t"), header2.join("\t"));
-
+function checkSheetTsvBodyRows(sheet: CheckSheet): string[][] {
+  const rows: string[][] = [];
   sheet.blocks.forEach((block, index) => {
     const previousBlock = sheet.blocks[index - 1];
     if (
@@ -207,13 +198,13 @@ export function toCheckSheetTsv(sheet: CheckSheet): string {
       (index === 0 || block.part1 !== previousBlock?.part1)
     ) {
       const titleCells = Array.from(
-        { length: Math.max(4, header1.length) },
+        { length: Math.max(4, 3 + sheet.parts.length * 4) },
         () => "",
       );
       titleCells[3] = `<${toHalfWidth(block.part1)}>`;
-      lines.push(titleCells.join("\t"));
+      rows.push(titleCells);
     } else if (index > 0) {
-      lines.push("");
+      rows.push([]);
     }
     const rowCount = Math.max(
       1,
@@ -234,9 +225,34 @@ export function toCheckSheetTsv(sheet: CheckSheet): string {
           "",
         );
       });
-      lines.push(cells.join("\t"));
+      rows.push(cells);
     }
   });
 
-  return lines.join("\n");
+  return rows;
+}
+
+/**
+ * Excelへ貼り付けるためのTSV。
+ * 既存のExcel書式に合わせて、見出し2行と左3列、各列の間の空欄を残す。
+ */
+export function toCheckSheetTsv(sheet: CheckSheet): string {
+  const header1 = ["部位", "", ""];
+  const header2 = ["部位Ⅰ", "部位Ⅱ", ""];
+  sheet.parts.forEach((part) => {
+    header1.push(toHalfWidth(part.name), "", "", "");
+    header2.push("名称", "", "数量", "");
+  });
+  return [
+    header1.join("\t"),
+    header2.join("\t"),
+    ...checkSheetTsvBodyRows(sheet).map((cells) => cells.join("\t")),
+  ].join("\n");
+}
+
+/** Excelの既存表へ貼り付けるため、見出しと左3列を除いたデータ部のTSV */
+export function toCheckSheetDataTsv(sheet: CheckSheet): string {
+  return checkSheetTsvBodyRows(sheet)
+    .map((cells) => cells.slice(3).join("\t"))
+    .join("\n");
 }

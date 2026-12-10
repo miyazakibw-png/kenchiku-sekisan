@@ -4,6 +4,7 @@ import {
   buildCheckSheet,
   describePartMap,
   parseNumberRanges,
+  toCheckSheetDataTsv,
   toCheckSheetTsv,
   type CheckSheetSourceItem,
 } from "../../src/core/aggregate/checkSheet";
@@ -275,6 +276,87 @@ describe("チェック表", () => {
     ]);
     expect(lines[2].split("\t")).toHaveLength(7);
     expect(lines[4].split("\t")).toHaveLength(7);
+  });
+
+  it("データ部だけのTSVは見出し行と左3列を含めない", () => {
+    const sheet = buildCheckSheet(
+      [item({ part1: "共用内部", part2: "廊下", partNumber: 10 })],
+      [{ id: 1, name: "床" }],
+      "仕上",
+    );
+    const lines = toCheckSheetDataTsv(sheet).split("\n");
+
+    expect(lines[0].split("\t")).toEqual(["<共用内部>", "", "", ""]);
+    expect(lines[1].split("\t")[0]).toBe(toHalfWidth("ビニル床シート"));
+    expect(lines[1].split("\t")[2]).toBe("10.00");
+  });
+
+  it("データ部だけのTSVでも同じ部位Ⅰの空行と部位Ⅰ変更時の見出しを保つ", () => {
+    const sheet = buildCheckSheet(
+      [
+        item({ part1: "共用内部", part2: "廊下", partNumber: 10 }),
+        item({ part1: "共用内部", part2: "階段", partNumber: 10 }),
+        item({ part1: "専有内部", part2: "住戸", partNumber: 10 }),
+      ],
+      [{ id: 1, name: "床" }],
+      "仕上",
+    );
+    const lines = toCheckSheetDataTsv(sheet).split("\n");
+
+    expect(lines[0].split("\t")[0]).toBe("<共用内部>");
+    expect(lines[2]).toBe("");
+    expect(lines[4].split("\t")[0]).toBe("<専有内部>");
+  });
+
+  it("データ部だけのTSVは通常TSVから見出しと左3列を除いたもの", () => {
+    const sheet = buildCheckSheet(
+      [
+        item({
+          part1: "共用内部",
+          part2: "廊下",
+          partNumber: 10,
+          name: "床仕上",
+        }),
+        item({
+          part1: "共用内部",
+          part2: "廊下",
+          partNumber: 30,
+          partName: "壁",
+          name: "壁仕上",
+          quantity: 2,
+        }),
+        item({
+          part1: "共用内部",
+          part2: "階段",
+          partNumber: 10,
+          name: "階段床",
+        }),
+        item({
+          part1: "専有内部",
+          part2: "住戸",
+          partNumber: 30,
+          partName: "壁",
+          name: "住戸壁",
+        }),
+      ],
+      [
+        { id: 1, name: "床" },
+        { id: 3, name: "壁" },
+      ],
+      "仕上",
+    );
+    const lines = toCheckSheetTsv(sheet)
+      .split("\n")
+      .slice(2)
+      .map((line) => (line === "" ? "" : line.split("\t").slice(3).join("\t")));
+
+    expect(toCheckSheetDataTsv(sheet).split("\n")).toEqual(lines);
+  });
+
+  it("データ部だけのTSVは明細のかたまりが無ければ空", () => {
+    const sheet = buildCheckSheet([], PARTS, "仕上");
+
+    expect(toCheckSheetDataTsv(sheet)).toBe("");
   });
 
   it("部位Ⅰが同じで部位Ⅱだけ違うかたまりの間は空行を入れる", () => {
