@@ -65,6 +65,11 @@
   color: #6b7280;
 }
 
+.project-page .mark-filter .ledger-search {
+  flex: 0 0 200px;
+  width: 200px;
+}
+
 .project-list td input[type="checkbox"] {
   width: auto;
 }

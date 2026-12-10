@@ -231,6 +231,7 @@ describe("1物件だけの掃き出しと読み込み", () => {
   });
 
   it("同じ管理番号があるとき、置き換えると1件のまま入れ替わる", () => {
+    const other = createProject(from.db, "別の工事").id;
     exportProjectFile(from.sqlite, projectId, filePath);
     const info = checkProjectFile(from.sqlite, filePath);
     expect(info.sameManagementNo).toBe(true);
@@ -240,7 +241,9 @@ describe("1物件だけの掃き出しと読み込み", () => {
     );
     expect(result.replaced).toBe(true);
     const ledger = listProjectLedger(from.db);
-    expect(ledger.projects).toHaveLength(1);
+    expect(ledger.projects).toHaveLength(2);
+    expect(ledger.projects[0].id).toBe(result.projectId);
+    expect(ledger.projects[1].id).toBe(other);
     expect(ledger.projects[0].managementNo).toBe(info.managementNo);
   });
 
@@ -252,8 +255,10 @@ describe("1物件だけの掃き出しと読み込み", () => {
     expect(result.replaced).toBe(false);
     const ledger = listProjectLedger(from.db);
     expect(ledger.projects).toHaveLength(2);
-    expect(ledger.projects[1].managementNo).not.toBe(
-      ledger.projects[0].managementNo,
+    expect(ledger.projects[0].id).toBe(result.projectId);
+    expect(ledger.projects[1].id).toBe(projectId);
+    expect(ledger.projects[0].managementNo).not.toBe(
+      ledger.projects[1].managementNo,
     );
     // 読み込んだ方の計算書も独立して数量が出る（元の工事は変わらない）
     expect(runAggregation(from.db, result.projectId).items[0].quantity).toBe(

@@ -13,6 +13,7 @@ import type {
 } from "@shared/types";
 import {
   copyName,
+  filterProjectsBySearch,
   moveProject,
   normalizeDate,
   pinnedOnTop,
@@ -113,6 +114,7 @@ export default function ProjectLedgerPage({
   const [markNameEditor, setMarkNameEditor] = useState<string[] | null>(null);
   /** 表示するチェック。空なら全表示 */
   const [markFilter, setMarkFilter] = useState<number[]>([]);
+  const [searchText, setSearchText] = useState("");
 
   const columns = useMemo(
     () => allLedgerColumns(fields, markNames),
@@ -128,9 +130,14 @@ export default function ProjectLedgerPage({
     return at < 0 ? shownColumns.length : at;
   }, [shownColumns]);
   const shownProjects = useMemo(
-    () => filterProjectsByMarks(projects, markFilter),
-    [projects, markFilter],
+    () =>
+      filterProjectsBySearch(
+        filterProjectsByMarks(projects, markFilter),
+        searchText,
+      ),
+    [projects, markFilter, searchText],
   );
+  const searchActive = searchText.trim() !== "";
 
   const startResize = useCallback(
     (key: string, event: React.MouseEvent): void => {
@@ -506,8 +513,16 @@ export default function ProjectLedgerPage({
             {markNames[mark - 1]}
           </label>
         ))}
+        <input
+          type="search"
+          className="ledger-search"
+          placeholder="検索（例 2026-07・工事名称）"
+          title="年月（2026-07）で日付を、ほかの文字で管理番号・工事名称・備考などを探します"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+        />
         <span className="hint">
-          {markFilter.length === 0
+          {markFilter.length === 0 && !searchActive
             ? `全${projects.length}件`
             : `${shownProjects.length} / ${projects.length}件`}
         </span>
@@ -573,7 +588,9 @@ export default function ProjectLedgerPage({
             {projects.length > 0 && shownProjects.length === 0 && (
               <tr>
                 <td colSpan={2 + shownColumns.length} className="empty">
-                  選んだチェックの工事はありません。「全表示」に戻せます。
+                  {searchActive
+                    ? "検索に合う工事はありません。検索を空にするか「全表示」に戻せます。"
+                    : "選んだチェックの工事はありません。「全表示」に戻せます。"}
                 </td>
               </tr>
             )}

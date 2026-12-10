@@ -19,6 +19,45 @@ export function pinnedOnTop(projects: ProjectSummary[]): ProjectSummary[] {
   ];
 }
 
+/** 日付の先頭または台帳内の文字を検索する（表示だけを絞り込む） */
+export function filterProjectsBySearch(
+  projects: readonly ProjectSummary[],
+  query: string,
+): ProjectSummary[] {
+  const trimmedQuery = query.trim();
+  if (!trimmedQuery) return [...projects];
+
+  const dateMatch = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(
+    trimmedQuery,
+  );
+  if (dateMatch) {
+    const [, year, month, day] = dateMatch;
+    const prefix = month
+      ? `${year}-${month.padStart(2, "0")}${
+          day ? `-${day.padStart(2, "0")}` : ""
+        }`
+      : year;
+    return projects.filter((project) =>
+      project.projectDate.trim().startsWith(prefix),
+    );
+  }
+
+  const normalizedQuery = trimmedQuery.normalize("NFKC").toLowerCase();
+  return projects.filter((project) =>
+    [
+      project.managementNo,
+      project.projectDate,
+      project.name,
+      project.builderName,
+      project.designerName,
+      project.note,
+      ...Object.values(project.fieldValues),
+    ].some((value) =>
+      value.normalize("NFKC").toLowerCase().includes(normalizedQuery),
+    ),
+  );
+}
+
 /** 作成順と関係なく、行を任意の位置へ移動する（固定の段は崩れない） */
 export function moveProject(
   projects: ProjectSummary[],

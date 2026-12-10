@@ -383,7 +383,9 @@ export function importProjectFile(
       const managementNo =
         existing && mode === "add" ? nextManagementNo() : fileManagementNo;
       const orderRow = target
-        .prepare("SELECT COALESCE(MAX(display_order), 0) AS n FROM projects")
+        .prepare(
+          "SELECT COALESCE(MIN(display_order), 1) - 1 AS n FROM projects",
+        )
         .get() as { n: number };
 
       const projectColumns = columnsOf(target, "projects");
@@ -393,7 +395,7 @@ export function importProjectFile(
         {
           ...project,
           management_no: managementNo,
-          display_order: orderRow.n + 1,
+          display_order: orderRow.n,
         },
         projectColumns,
       );

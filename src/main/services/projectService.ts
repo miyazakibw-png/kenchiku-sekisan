@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, min, sql } from "drizzle-orm";
 import type { AppDatabase } from "../db";
 import {
   calcSheetEntries,
@@ -44,12 +44,12 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function nextDisplayOrder(db: AppDatabase): number {
-  const rows = db
-    .select({ displayOrder: projects.displayOrder })
+function firstDisplayOrder(db: AppDatabase): number {
+  const minOrder = db
+    .select({ displayOrder: min(projects.displayOrder) })
     .from(projects)
-    .all();
-  return rows.reduce((acc, row) => Math.max(acc, row.displayOrder), 0) + 1;
+    .get()?.displayOrder;
+  return minOrder === null || minOrder === undefined ? 1 : minOrder - 1;
 }
 
 function listFieldValues(
@@ -138,7 +138,7 @@ export function createProject(db: AppDatabase, name: string): ProjectSummary {
         managementNo: nextManagementNo(db),
         projectDate: today(),
         name,
-        displayOrder: nextDisplayOrder(db),
+        displayOrder: firstDisplayOrder(db),
       })
       .run().lastInsertRowid,
   );
@@ -204,7 +204,7 @@ export function copyProject(
           totalArea: source.totalArea,
           note: source.note,
           marks: source.marks,
-          displayOrder: nextDisplayOrder(db),
+          displayOrder: firstDisplayOrder(db),
           pinned: source.pinned,
           sourceProjectId: sourceId,
         })

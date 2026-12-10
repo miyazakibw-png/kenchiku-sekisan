@@ -6,6 +6,7 @@ import * as schema from "../../src/main/db/schema";
 import { seedInitialData } from "../../src/main/db/seed";
 import type { AppDatabase } from "../../src/main/db";
 import { saveAssembly } from "../../src/main/services/assemblyService";
+import { pinnedOnTop } from "../../src/renderer/src/features/projects/projectLedger";
 import {
   copyProject,
   createProject,
@@ -69,6 +70,35 @@ describe("物件管理台帳", () => {
     expect(first.projectDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it("新規物件は先頭に入り、上に固定した物件は画面上でその上に残る", () => {
+    const pinned = createProject(db, "固定物件");
+    saveProject(db, {
+      id: pinned.id,
+      projectDate: pinned.projectDate,
+      name: pinned.name,
+      builderName: pinned.builderName,
+      designerName: pinned.designerName,
+      note: pinned.note,
+      pinned: true,
+      fieldValues: pinned.fieldValues,
+      marks: pinned.marks,
+    });
+    const existing = createProject(db, "既存物件");
+    const created = createProject(db, "新規物件");
+    const ledgerProjects = listProjectLedger(db).projects;
+
+    expect(ledgerProjects.map((project) => project.id)).toEqual([
+      created.id,
+      existing.id,
+      pinned.id,
+    ]);
+    expect(pinnedOnTop(ledgerProjects).map((project) => project.id)).toEqual([
+      pinned.id,
+      created.id,
+      existing.id,
+    ]);
+  });
+
   it("管理番号以外を更新でき、台帳と工事概要で同じ内容を返す", () => {
     const created = createProject(db, "A工事");
     const saved = saveProject(db, {
@@ -105,6 +135,18 @@ describe("物件管理台帳", () => {
 
   it("既存物件のコピーは新しい管理番号を採番し、物件専用セットも独立して複製する", () => {
     const source = createProject(db, "A工事");
+    saveProject(db, {
+      id: source.id,
+      projectDate: source.projectDate,
+      name: source.name,
+      builderName: source.builderName,
+      designerName: source.designerName,
+      note: source.note,
+      pinned: true,
+      fieldValues: source.fieldValues,
+      marks: source.marks,
+    });
+    const existing = createProject(db, "既存物件");
     saveAssembly(db, {
       id: null,
       scope: "project",
@@ -127,6 +169,15 @@ describe("物件管理台帳", () => {
 
     expect(copied.managementNo).not.toBe(source.managementNo);
     expect(copied.name).toBe("A工事（コピー）");
+    expect(copied.pinned).toBe(true);
+
+    const ledgerProjects = listProjectLedger(db).projects;
+    expect(ledgerProjects[0].id).toBe(copied.id);
+    expect(pinnedOnTop(ledgerProjects).map((project) => project.id)).toEqual([
+      copied.id,
+      source.id,
+      existing.id,
+    ]);
 
     const fireproof = db
       .select()
