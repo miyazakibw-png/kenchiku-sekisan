@@ -188,7 +188,7 @@ export function buildCheckSheet(
 /**
  * Excelへ貼り付けるためのTSV。
  * 既存のExcel書式に合わせて、部位Ⅰ・部位Ⅱの後ろと各列の間に空欄を残し、
- * 部位のかたまりごとに空行を1行入れる。
+ * 部位Ⅰが変わるかたまりの前には部位Ⅰの見出し行を入れ、その他のかたまりの間には空行を入れる。
  */
 export function toCheckSheetTsv(sheet: CheckSheet): string {
   const lines: string[] = [];
@@ -201,7 +201,20 @@ export function toCheckSheetTsv(sheet: CheckSheet): string {
   lines.push(header1.join("\t"), header2.join("\t"));
 
   sheet.blocks.forEach((block, index) => {
-    if (index > 0) lines.push("");
+    const previousBlock = sheet.blocks[index - 1];
+    if (
+      block.part1 !== "" &&
+      (index === 0 || block.part1 !== previousBlock?.part1)
+    ) {
+      const titleCells = Array.from(
+        { length: Math.max(4, header1.length) },
+        () => "",
+      );
+      titleCells[3] = `<${toHalfWidth(block.part1)}>`;
+      lines.push(titleCells.join("\t"));
+    } else if (index > 0) {
+      lines.push("");
+    }
     const rowCount = Math.max(
       1,
       ...block.columns.map((column) => column.length),

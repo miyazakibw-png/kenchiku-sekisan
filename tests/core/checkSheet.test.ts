@@ -191,6 +191,19 @@ describe("チェック表", () => {
       "",
     ]);
     expect(lines[2].split("\t")).toEqual([
+      "",
+      "",
+      "",
+      "<1階>",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+    expect(lines[3].split("\t")).toEqual([
       "1階",
       "事務室",
       "",
@@ -203,8 +216,8 @@ describe("チェック表", () => {
       "",
       "",
     ]);
-    expect(lines[3]).toBe("");
-    expect(lines[4].split("\t")[7]).toBe("化粧石膏");
+    expect(lines[4]).toBe("");
+    expect(lines[5].split("\t")[7]).toBe("化粧石膏");
   });
 
   it("Excelへコピーする文字も画面と同じ半角表記にする", () => {
@@ -222,11 +235,97 @@ describe("チェック表", () => {
     expect(lines[0].split("\t")[0]).toBe("部位");
     expect(lines[0].split("\t")[3]).toBe(toHalfWidth(partName));
     expect(lines[1].split("\t").slice(0, 2)).toEqual(["部位Ⅰ", "部位Ⅱ"]);
-    expect(lines[2].split("\t").slice(0, 4)).toEqual([
+    expect(lines[2].split("\t")[3]).toBe(`<${toHalfWidth(part1)}>`);
+    expect(lines[3].split("\t").slice(0, 4)).toEqual([
       toHalfWidth(part1),
       toHalfWidth(part2),
       "",
       toHalfWidth(name),
     ]);
+  });
+
+  it("部位Ⅰが変わるかたまりの前に見出し行を入れる", () => {
+    const sheet = buildCheckSheet(
+      [
+        item({
+          part1: "共用内部",
+          part2: "廊下",
+          partNumber: 10,
+          name: "共用明細",
+        }),
+        item({
+          part1: "専有内部",
+          part2: "住戸",
+          partNumber: 10,
+          name: "専有明細",
+        }),
+      ],
+      [{ id: 1, name: "床" }],
+      "仕上",
+    );
+    const lines = toCheckSheetTsv(sheet).split("\n");
+
+    expect(lines).toEqual([
+      "部位\t\t\t床\t\t\t",
+      "部位Ⅰ\t部位Ⅱ\t\t名称\t\t数量\t",
+      "\t\t\t<共用内部>\t\t\t",
+      "共用内部\t廊下\t\t共用明細\t\t10.00\t",
+      "\t\t\t<専有内部>\t\t\t",
+      "専有内部\t住戸\t\t専有明細\t\t10.00\t",
+    ]);
+    expect(lines[2].split("\t")).toHaveLength(7);
+    expect(lines[4].split("\t")).toHaveLength(7);
+  });
+
+  it("部位Ⅰが同じで部位Ⅱだけ違うかたまりの間は空行を入れる", () => {
+    const sheet = buildCheckSheet(
+      [
+        item({ part1: "共用内部", part2: "廊下", partNumber: 10 }),
+        item({ part1: "共用内部", part2: "階段", partNumber: 10 }),
+      ],
+      [{ id: 1, name: "床" }],
+      "仕上",
+    );
+    const lines = toCheckSheetTsv(sheet).split("\n");
+
+    expect(lines[2].split("\t")).toEqual([
+      "",
+      "",
+      "",
+      "<共用内部>",
+      "",
+      "",
+      "",
+    ]);
+    expect(lines[3].split("\t").slice(0, 3)).toEqual(["共用内部", "廊下", ""]);
+    expect(lines[4]).toBe("");
+    expect(lines[5].split("\t").slice(0, 3)).toEqual(["共用内部", "階段", ""]);
+  });
+
+  it("部位Ⅰが空のかたまりには見出し行を入れない", () => {
+    const sheet = buildCheckSheet(
+      [item({ part1: "", part2: "廊下", partNumber: 10 })],
+      [{ id: 1, name: "床" }],
+      "仕上",
+    );
+    const lines = toCheckSheetTsv(sheet).split("\n");
+
+    expect(lines).toHaveLength(3);
+    expect(lines[2].split("\t").slice(0, 3)).toEqual(["", "廊下", ""]);
+  });
+
+  it("管理用部位の列が無くても見出しを3列目の後ろに出す", () => {
+    const sheet = buildCheckSheet(
+      [item({ part1: "共用内部", part2: "廊下", partNumber: 10 })],
+      [{ id: 1, name: "床" }],
+      "仕上",
+      {},
+      [],
+    );
+    const lines = toCheckSheetTsv(sheet).split("\n");
+
+    expect(sheet.parts).toEqual([]);
+    expect(lines[2].split("\t")).toEqual(["", "", "", "<共用内部>"]);
+    expect(lines[3].split("\t")).toEqual(["共用内部", "廊下", ""]);
   });
 });
