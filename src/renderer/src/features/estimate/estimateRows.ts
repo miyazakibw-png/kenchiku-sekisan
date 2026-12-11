@@ -257,6 +257,18 @@ export function hasRowInput(row: EstimateRowDraft): boolean {
   );
 }
 
+/** 空の行で計算書にも何も入っていない行は印刷しない */
+export function isPrintableSheetRow(
+  row: EstimateRowDraft,
+  filled: Record<number, CalcType[]>,
+): boolean {
+  return (
+    row.rowType !== "subtotal" &&
+    row.id !== null &&
+    (hasRowInput(row) || (filled[row.id] ?? []).includes(row.calcType))
+  );
+}
+
 /**
  * 他の行を上書きで貼り込む（カーソルの行から、控えた行数だけ置き換える）。
  * 入力のある部屋行は入力を残し、計算書の複製元を設定する。

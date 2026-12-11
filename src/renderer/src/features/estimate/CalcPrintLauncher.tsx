@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+  CalcType,
   EstimateRowDraft,
   FurnitureSheetSummary,
   MasterOptions,
@@ -8,6 +9,7 @@ import type {
 } from "@shared/types";
 import {
   formatNumber,
+  isPrintableSheetRow,
   resolveInherited,
   roomNamesByRowId,
   toDrafts,
@@ -52,6 +54,7 @@ export default function CalcPrintLauncher({
   onBack,
 }: Props): JSX.Element {
   const [rows, setRows] = useState<EstimateRowDraft[]>([]);
+  const [filled, setFilled] = useState<Record<number, CalcType[]> | null>(null);
   const [options, setOptions] = useState<MasterOptions | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [printRows, setPrintRows] = useState<EstimateRowDraft[] | null>(null);
@@ -74,6 +77,7 @@ export default function CalcPrintLauncher({
   useEffect(() => {
     void (async () => {
       setRows(toDrafts(await window.sekisan.listEstimateRows(project.id)));
+      setFilled(await window.sekisan.listFilledCalcSheets(project.id));
       setOptions(await window.sekisan.getMasterOptions(project.id));
       setMiscSheets(await window.sekisan.listMiscSheets(project.id));
       setFurnitureSheets(
@@ -92,6 +96,13 @@ export default function CalcPrintLauncher({
 
   const inherited = useMemo(() => resolveInherited(rows), [rows]);
   const sheetRows = useMemo(() => rows.filter(isSheetRow), [rows]);
+  const printableRows = useMemo(
+    () =>
+      filled === null
+        ? []
+        : sheetRows.filter((row) => isPrintableSheetRow(row, filled)),
+    [filled, sheetRows],
+  );
   const roomNames = useMemo(() => roomNamesByRowId(rows), [rows]);
 
   const calcName = useCallback(
@@ -171,9 +182,10 @@ export default function CalcPrintLauncher({
     );
 
   if (mode === "all") {
-    if (rows.length === 0) return <div className="estimate-page" />;
+    if (filled === null || rows.length === 0)
+      return <div className="estimate-page" />;
     if (
-      sheetRows.length === 0 &&
+      printableRows.length === 0 &&
       miscSheets.length === 0 &&
       furnitureSheets.length === 0 &&
       fireproofRows.length === 0
@@ -192,7 +204,7 @@ export default function CalcPrintLauncher({
     return (
       <RoomCalcPrintPage
         project={project}
-        rows={sheetRows}
+        rows={printableRows}
         coverRows={rows}
         roomNames={roomNames}
         miscSheetIds={miscSheets.map((sheet) => sheet.id)}
@@ -218,7 +230,7 @@ export default function CalcPrintLauncher({
           type="button"
           onClick={() => {
             setPicked(
-              sheetRows
+              printableRows
                 .map((row) => row.id)
                 .filter((id): id is number => id !== null),
             );

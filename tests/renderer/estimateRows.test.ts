@@ -6,6 +6,7 @@ import {
   duplicateRoomFlags,
   emptyRow,
   insertRow,
+  isPrintableSheetRow,
   moveRow,
   overwriteRowsInto,
   parseMultiplier,
@@ -81,6 +82,43 @@ describe("部位Ⅰ・部位Ⅱの引き継ぎ", () => {
       "地上階",
       "地上階",
     ]);
+  });
+});
+
+describe("一括印刷に出す行", () => {
+  it("入力も計算書の中身もない行は出さない", () => {
+    expect(isPrintableSheetRow(row({ id: 1 }), {})).toBe(false);
+  });
+
+  it("入力がなくても同じ種類の計算書に中身があれば出す", () => {
+    expect(isPrintableSheetRow(row({ id: 1 }), { 1: ["room"] })).toBe(true);
+  });
+
+  it("別の種類の計算書だけに中身があっても出さない", () => {
+    expect(isPrintableSheetRow(row({ id: 1 }), { 1: ["frame"] })).toBe(false);
+  });
+
+  it("部位Ⅲだけ入力した行は出す", () => {
+    expect(isPrintableSheetRow(row({ id: 1, part3: "事務室" }), {})).toBe(true);
+  });
+
+  it("部位Ⅱ別仕訳だけを付けた行は出す", () => {
+    expect(isPrintableSheetRow(row({ id: 1, part2Split: 1 }), {})).toBe(true);
+  });
+
+  it("小計行は出さない", () => {
+    expect(
+      isPrintableSheetRow(
+        row({ id: 1, rowType: "subtotal", part3: "小計" }),
+        {},
+      ),
+    ).toBe(false);
+  });
+
+  it("IDがない行は出さない", () => {
+    expect(isPrintableSheetRow(row({ id: null, part3: "事務室" }), {})).toBe(
+      false,
+    );
   });
 });
 

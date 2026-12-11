@@ -78,7 +78,7 @@ export default function EstimateCoverSheet({
                       <td />
                       <td className="flag" />
                       <td />
-                      <td>{row.part3 || "小計"}</td>
+                      <td />
                       <td className="num" />
                       <td className="num" />
                       <td />
