@@ -44,6 +44,7 @@ export function PickInput({
   row,
   col,
   commitOnBlur = false,
+  clearOnEnter = false,
   copyValue = false,
   popupSide = "bottom",
   popupAnchorCol,
@@ -68,6 +69,8 @@ export function PickInput({
   row?: number;
   col?: number;
   commitOnBlur?: boolean;
+  /** Enterを押したあと、打った文字を欄から消す（続けて次を打つ欄に使う） */
+  clearOnEnter?: boolean;
   copyValue?: boolean;
   /** 候補一覧を出す向き（right＝入力欄の右側。右に入らなければ左側） */
   popupSide?: "bottom" | "right";
@@ -217,6 +220,7 @@ export function PickInput({
           )
             onCommit("");
           onKeyDown?.(e);
+          if (clearOnEnter && e.key === "Enter") setEditing("");
         }}
         onBlur={() => {
           const text = editing;
