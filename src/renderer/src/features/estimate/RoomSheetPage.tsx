@@ -4875,6 +4875,7 @@ export default function RoomSheetPage({
                         <PickInput
                           entries={fittingPickOptions}
                           halfWidth
+                          popupBesideInput
                           popupColumns={FITTING_PICK_COLUMNS}
                           dataAttrs={{
                             "data-room-fitting-id": String(item.id),
@@ -5025,6 +5026,7 @@ export default function RoomSheetPage({
                   entries={fittingPickOptions}
                   halfWidth
                   clearOnEnter
+                  popupBesideInput
                   popupColumns={FITTING_PICK_COLUMNS}
                   value={newFitting.symbol}
                   placeholder="記号"

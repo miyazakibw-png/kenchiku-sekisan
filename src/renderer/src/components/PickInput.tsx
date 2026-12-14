@@ -46,6 +46,7 @@ export function PickInput({
   commitOnBlur = false,
   clearOnEnter = false,
   copyValue = false,
+  popupBesideInput = false,
   popupSide = "bottom",
   popupAnchorCol,
   popupHeightScale = 1,
@@ -72,6 +73,8 @@ export function PickInput({
   /** Enterを押したあと、打った文字を欄から消す（続けて次を打つ欄に使う） */
   clearOnEnter?: boolean;
   copyValue?: boolean;
+  /** 下に出す候補一覧を、入力欄のすぐ右から出す（打った文字を隠さない） */
+  popupBesideInput?: boolean;
   /** 候補一覧を出す向き（right＝入力欄の右側。右に入らなければ左側） */
   popupSide?: "bottom" | "right";
   /** 右側の候補一覧を揃える列番号 */
@@ -146,9 +149,11 @@ export function PickInput({
     const up = below < 160 && above > below;
     const height = pickListHeight(popupHeightScale, up ? above : below);
     setBox({
-      left: popupColumns
-        ? Math.min(rect.left, window.innerWidth - width - 4)
-        : Math.min(rect.left, window.innerWidth - 240),
+      left: popupBesideInput
+        ? Math.max(4, Math.min(rect.right + 2, window.innerWidth - width - 4))
+        : popupColumns
+          ? Math.min(rect.left, window.innerWidth - width - 4)
+          : Math.min(rect.left, window.innerWidth - 240),
       top: up ? rect.top - height : rect.bottom,
       width,
       height,
