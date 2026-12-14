@@ -5030,9 +5030,18 @@ export default function RoomSheetPage({
                   onCommit={(symbol) =>
                     setNewFitting({ ...newFitting, symbol })
                   }
-                  onKeyDown={(event) =>
-                    event.key === "Enter" && void commitNewFitting()
-                  }
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== "Enter" ||
+                      newFitting.symbol.trim() === ""
+                    )
+                      return;
+                    void commitNewFitting();
+                    // 欄が覚えている打った文字を消して、続けて次の記号を打てるようにする
+                    const input = event.currentTarget;
+                    input.blur();
+                    input.focus();
+                  }}
                 />
               </td>
               <td>
