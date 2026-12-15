@@ -279,6 +279,19 @@ export default function FrameSheetPage({
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   /** 軸組種類の名前・色を直す表を出す */
   const [showKinds, setShowKinds] = useState(false);
+  /** 建具表はボタンでポップアップ表示する */
+  const [showFittings, setShowFittings] = useState(false);
+  /** 建具表の小窓をつかんで動かした位置（null＝既定の右上） */
+  const [fittingsPos, setFittingsPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const fittingsDragRef = useRef<{
+    fromX: number;
+    fromY: number;
+    baseX: number;
+    baseY: number;
+  } | null>(null);
   const [rooms, setRooms] = useState<FrameRoomOption[]>([]);
   const [fittings, setFittings] = useState<Fitting[]>([]);
   /** 建具記号を計算式へ入れるときの、部位ごとの採用値 */
@@ -2360,6 +2373,17 @@ export default function FrameSheetPage({
       useSymbol(`<${symbol}>`);
     },
     [useSymbol],
+  );
+
+  const addFrameFitting = useCallback(
+    (symbol: string) => {
+      pushDiagram();
+      setFrameFittings((current) => [
+        ...current,
+        { id: newId("ff"), symbol, multiplier: 1, lineId: selectedLineId },
+      ]);
+    },
+    [pushDiagram, selectedLineId],
   );
 
   /** 既に注意した誤りの内容（同じ誤りのまま2回目を押したら閉じる） */
@@ -4513,16 +4537,7 @@ export default function FrameSheetPage({
                         title="この軸組の建具へ加える"
                         onClick={(e) => {
                           e.stopPropagation();
-                          pushDiagram();
-                          setFrameFittings((current) => [
-                            ...current,
-                            {
-                              id: newId("ff"),
-                              symbol: fitting.symbol,
-                              multiplier: 1,
-                              lineId: selectedLineId,
-                            },
-                          ]);
+                          addFrameFitting(fitting.symbol);
                         }}
                       >
                         ＋軸組
@@ -4677,6 +4692,13 @@ export default function FrameSheetPage({
         </button>
         <button
           type="button"
+          className={showFittings ? "on" : ""}
+          onClick={() => setShowFittings(!showFittings)}
+        >
+          🚪 建具表
+        </button>
+        <button
+          type="button"
           title="建具表を別の窓で開きます。この窓を左半分、建具表を右半分にします（建具表で保存すると、この計算書にもすぐ反映します）"
           onClick={() => void window.sekisan.openFittingsWindow(project.id)}
         >
@@ -4732,6 +4754,120 @@ export default function FrameSheetPage({
         windowTitle={`軸組・梁計算書　${project.managementNo}`}
         saveSheet={save}
       />
+
+      {showFittings && !printMode && (
+        <section
+          className="fittings popup"
+          style={
+            fittingsPos === null
+              ? undefined
+              : { left: fittingsPos.x, top: fittingsPos.y, right: "auto" }
+          }
+        >
+          <div
+            className="section-bar"
+            style={{ cursor: "move" }}
+            title="この帯をつかんで動かせます"
+            onPointerDown={(event) => {
+              if (
+                (event.target as HTMLElement).closest(
+                  "button,input,select,textarea",
+                )
+              )
+                return;
+              const section = event.currentTarget.parentElement;
+              if (section === null) return;
+              const rect = section.getBoundingClientRect();
+              fittingsDragRef.current = {
+                fromX: event.clientX,
+                fromY: event.clientY,
+                baseX: rect.left,
+                baseY: rect.top,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const drag = fittingsDragRef.current;
+              if (drag === null) return;
+              setFittingsPos({
+                x: Math.max(0, drag.baseX + event.clientX - drag.fromX),
+                y: Math.max(0, drag.baseY + event.clientY - drag.fromY),
+              });
+            }}
+            onPointerUp={() => {
+              fittingsDragRef.current = null;
+            }}
+          >
+            <span>
+              建具表（クリックで計算式へ。部位に合わせて面積／巾木減／横補強を採ります＝建具表画面の「部位ごとの採用値」）
+            </span>
+            <button type="button" onClick={() => setShowFittings(false)}>
+              ✕ 閉じる
+            </button>
+          </div>
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>記号</th>
+                <th className="num">W</th>
+                <th className="num">H</th>
+                <th className="num">腰高</th>
+                <th className="num">面積</th>
+                <th className="num">巾木減</th>
+                <th className="num">横補強</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {fittings.map((fitting) => {
+                const computed = computeFitting(fitting);
+                return (
+                  <tr
+                    key={fitting.id}
+                    onClick={() => insertFittingSymbol(fitting.symbol)}
+                  >
+                    <td>{fitting.symbol}</td>
+                    <td className="num">{formatNumber(fitting.width, 2)}</td>
+                    <td className="num">{formatNumber(fitting.height, 2)}</td>
+                    <td className="num">
+                      {formatNumber(fitting.sillHeight, 2)}
+                    </td>
+                    <td className="num">{formatNumber(computed.area, 2)}</td>
+                    <td className="num">
+                      {formatNumber(computed.baseboardDeduction, 2)}
+                    </td>
+                    <td className="num">
+                      {formatNumber(
+                        reinforcementLength(
+                          {
+                            width: fitting.width,
+                            sillHeight: fitting.sillHeight,
+                            baseboardDeduction: computed.baseboardDeduction,
+                          },
+                          workHeight,
+                        ),
+                        2,
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        title="この軸組の建具へ加える"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          addFrameFitting(fitting.symbol);
+                        }}
+                      >
+                        ＋軸組
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <p className="hint">
         軸組は部屋計算書の平面図を並べて拾います。外周に乗っている線には（外周）と印を付けるので、拾わない線はチェックを外します。

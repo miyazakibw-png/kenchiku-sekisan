@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   EstimateRowDraft,
   Fitting,
@@ -12,6 +12,7 @@ import {
   type CalcSet,
 } from "../../../../core/room/calcSheet";
 import { computeFitting } from "../../../../core/fittings/fitting";
+import { formatNumber } from "./estimateRows";
 import RoomCalcSheet, {
   type CalcDetailJump,
   type CalcFocus,
@@ -59,6 +60,19 @@ export default function GeneralSheetPage({
   const [ceilingHeight, setCeilingHeight] = useState<number | null>(
     row.ceilingHeight,
   );
+  /** 建具表はボタンでポップアップ表示する */
+  const [showFittings, setShowFittings] = useState(false);
+  /** 建具表の小窓をつかんで動かした位置（null＝既定の右上） */
+  const [fittingsPos, setFittingsPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const fittingsDragRef = useRef<{
+    fromX: number;
+    fromY: number;
+    baseX: number;
+    baseY: number;
+  } | null>(null);
   const [fittings, setFittings] = useState<Fitting[]>([]);
   const [options, setOptions] = useState<MasterOptions | null>(null);
   const [calcFocus, setCalcFocus] = useState<CalcFocus | null>(null);
@@ -125,6 +139,50 @@ export default function GeneralSheetPage({
   const calcResult = useMemo(
     () => evaluateCalcSheet(lower, calcVariables),
     [calcVariables, lower],
+  );
+
+  const useSymbol = useCallback(
+    (symbol: string) => {
+      const target = calcFocus;
+      if (!target || target.area === "detail") {
+        void navigator.clipboard.writeText(symbol);
+        setMessage(`${symbol} をコピーしました`);
+        return;
+      }
+      setLower((current) =>
+        current.map((set) =>
+          set.id !== target.setId
+            ? set
+            : {
+                ...set,
+                lines: set.lines.map((line, index) =>
+                  index !== target.index
+                    ? line
+                    : target.area === "formulaA"
+                      ? { ...line, formulaA: line.formulaA + symbol }
+                      : { ...line, formulaB: line.formulaB + symbol },
+                ),
+              },
+        ),
+      );
+      setMessage(`${symbol} を計算式に入れました`);
+      window.setTimeout(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          `input[data-jump="${target.setId}|${target.area}|${target.index}"]`,
+        );
+        if (!input) return;
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }, 0);
+    },
+    [calcFocus],
+  );
+
+  const insertFittingSymbol = useCallback(
+    (symbol: string) => {
+      useSymbol(`<${symbol}>`);
+    },
+    [useSymbol],
   );
 
   const save = useCallback(async () => {
@@ -218,6 +276,13 @@ export default function GeneralSheetPage({
         </button>
         <button
           type="button"
+          className={showFittings ? "on" : ""}
+          onClick={() => setShowFittings(!showFittings)}
+        >
+          🚪 建具表
+        </button>
+        <button
+          type="button"
           title="建具表を別の窓で開きます。この窓を左半分、建具表を右半分にします（建具表で保存すると、この計算書にもすぐ反映します）"
           onClick={() => void window.sekisan.openFittingsWindow(project.id)}
         >
@@ -252,6 +317,95 @@ export default function GeneralSheetPage({
         windowTitle={`汎用計算書　${project.managementNo}`}
         saveSheet={save}
       />
+
+      {showFittings && (
+        <section
+          className="fittings popup"
+          style={
+            fittingsPos === null
+              ? undefined
+              : { left: fittingsPos.x, top: fittingsPos.y, right: "auto" }
+          }
+        >
+          <div
+            className="section-bar"
+            style={{ cursor: "move" }}
+            title="この帯をつかんで動かせます"
+            onPointerDown={(event) => {
+              if (
+                (event.target as HTMLElement).closest(
+                  "button,input,select,textarea",
+                )
+              )
+                return;
+              const section = event.currentTarget.parentElement;
+              if (section === null) return;
+              const rect = section.getBoundingClientRect();
+              fittingsDragRef.current = {
+                fromX: event.clientX,
+                fromY: event.clientY,
+                baseX: rect.left,
+                baseY: rect.top,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const drag = fittingsDragRef.current;
+              if (drag === null) return;
+              setFittingsPos({
+                x: Math.max(0, drag.baseX + event.clientX - drag.fromX),
+                y: Math.max(0, drag.baseY + event.clientY - drag.fromY),
+              });
+            }}
+            onPointerUp={() => {
+              fittingsDragRef.current = null;
+            }}
+          >
+            <span>
+              建具表（クリックで計算式へ &lt;記号&gt;＝面積を入れます。幅は
+              &lt;記号:W&gt;、高さは &lt;記号:H&gt;、巾木減は &lt;記号:HL&gt;
+              で使えます）
+            </span>
+            <button type="button" onClick={() => setShowFittings(false)}>
+              ✕ 閉じる
+            </button>
+          </div>
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>記号</th>
+                <th className="num">W</th>
+                <th className="num">H</th>
+                <th className="num">腰高</th>
+                <th className="num">面積</th>
+                <th className="num">巾木減</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fittings.map((fitting) => {
+                const computed = computeFitting(fitting);
+                return (
+                  <tr
+                    key={fitting.id}
+                    onClick={() => insertFittingSymbol(fitting.symbol)}
+                  >
+                    <td>{fitting.symbol}</td>
+                    <td className="num">{formatNumber(fitting.width, 2)}</td>
+                    <td className="num">{formatNumber(fitting.height, 2)}</td>
+                    <td className="num">
+                      {formatNumber(fitting.sillHeight, 2)}
+                    </td>
+                    <td className="num">{formatNumber(computed.area, 2)}</td>
+                    <td className="num">
+                      {formatNumber(computed.baseboardDeduction, 2)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <p className="hint">
         汎用計算書は上段（図・記号）が無く、明細と計算式だけで拾います。計算式には数字と CH（天井高さ）、
