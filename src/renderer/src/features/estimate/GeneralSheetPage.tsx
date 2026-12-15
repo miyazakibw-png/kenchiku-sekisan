@@ -12,6 +12,11 @@ import {
   type CalcSet,
 } from "../../../../core/room/calcSheet";
 import { computeFitting } from "../../../../core/fittings/fitting";
+import {
+  DEFAULT_FITTING_PART_VALUES,
+  fittingPartVariables,
+  type FittingPartValue,
+} from "../../../../core/fittings/partValue";
 import { formatNumber } from "./estimateRows";
 import RoomCalcSheet, {
   type CalcDetailJump,
@@ -74,6 +79,10 @@ export default function GeneralSheetPage({
     baseY: number;
   } | null>(null);
   const [fittings, setFittings] = useState<Fitting[]>([]);
+  /** 建具記号を計算式に書いたとき、部位ごとに採る値 */
+  const [partValues, setPartValues] = useState<FittingPartValue[]>(
+    DEFAULT_FITTING_PART_VALUES,
+  );
   const [options, setOptions] = useState<MasterOptions | null>(null);
   const [calcFocus, setCalcFocus] = useState<CalcFocus | null>(null);
   const [message, setMessage] = useState("");
@@ -95,6 +104,7 @@ export default function GeneralSheetPage({
       setNote(loaded.note);
       markSaved({ lower: sets, note: loaded.note });
       setFittings(await window.sekisan.listFittings(project.id));
+      setPartValues(await window.sekisan.getFittingPartValues());
       setOptions(await window.sekisan.getMasterOptions(project.id));
     })();
   }, [markSaved, project.id, row.id]);
@@ -132,13 +142,26 @@ export default function GeneralSheetPage({
         values[`<${fitting.symbol}:H>`] = fitting.height;
       if (computed.baseboardDeduction !== null)
         values[`<${fitting.symbol}:HL>`] = computed.baseboardDeduction;
+      if (computed.reinforcement !== null)
+        values[`<${fitting.symbol}:RF>`] = computed.reinforcement;
     });
     return values;
   }, [ceilingHeight, fittings]);
 
+  const partFittingVariables = useCallback(
+    (set: CalcSet): Record<string, number> =>
+      fittingPartVariables(
+        set,
+        fittings.map((fitting) => fitting.symbol),
+        calcVariables,
+        partValues,
+      ),
+    [calcVariables, fittings, partValues],
+  );
+
   const calcResult = useMemo(
-    () => evaluateCalcSheet(lower, calcVariables),
-    [calcVariables, lower],
+    () => evaluateCalcSheet(lower, calcVariables, partFittingVariables),
+    [calcVariables, lower, partFittingVariables],
   );
 
   const useSymbol = useCallback(
@@ -362,9 +385,7 @@ export default function GeneralSheetPage({
             }}
           >
             <span>
-              建具表（クリックで計算式へ &lt;記号&gt;＝面積を入れます。幅は
-              &lt;記号:W&gt;、高さは &lt;記号:H&gt;、巾木減は &lt;記号:HL&gt;
-              で使えます）
+              建具表（クリックで計算式へ。部位に合わせて面積／巾木減／横補強を採ります＝建具表画面の「部位ごとの採用値」）
             </span>
             <button type="button" onClick={() => setShowFittings(false)}>
               ✕ 閉じる
@@ -379,6 +400,7 @@ export default function GeneralSheetPage({
                 <th className="num">腰高</th>
                 <th className="num">面積</th>
                 <th className="num">巾木減</th>
+                <th className="num">横補強</th>
               </tr>
             </thead>
             <tbody>
@@ -399,6 +421,12 @@ export default function GeneralSheetPage({
                     <td className="num">
                       {formatNumber(computed.baseboardDeduction, 2)}
                     </td>
+                    <td
+                      className="num"
+                      title="軸組の開口部横補強（自動計算には使いません）"
+                    >
+                      {formatNumber(computed.reinforcement, 2)}
+                    </td>
                   </tr>
                 );
               })}
@@ -409,7 +437,8 @@ export default function GeneralSheetPage({
 
       <p className="hint">
         汎用計算書は上段（図・記号）が無く、明細と計算式だけで拾います。計算式には数字と CH（天井高さ）、
-        B1〜B100（他セットの累計）、&lt;SD2&gt;・&lt;SD2:W&gt;・&lt;SD2:H&gt;・&lt;SD2:HL&gt;（建具表から直接引用）が使えます。
+        B1〜B100（他セットの累計）、&lt;SD2&gt;・&lt;SD2:W&gt;・&lt;SD2:H&gt;・&lt;SD2:HL&gt;・&lt;SD2:RF&gt;（建具表から直接引用）が使えます。
+        &lt;SD2&gt; だけのときはセットの部位に合わせて面積／巾木減／横補強を採ります。
       </p>
     </div>
   );

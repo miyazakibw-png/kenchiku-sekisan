@@ -9,11 +9,16 @@ import type { AppDatabase } from "../../src/main/db";
 import { createProject } from "../../src/main/services/projectService";
 import { saveEstimateRows } from "../../src/main/services/estimateRowService";
 import {
+  getGeneralSheet,
+  saveGeneralSheet,
+} from "../../src/main/services/generalSheetService";
+import {
   getRoomSheet,
   saveRoomSheet,
 } from "../../src/main/services/roomSheetService";
 import { saveTransferRows } from "../../src/main/services/transferRowService";
 import { saveFittings } from "../../src/main/services/fittingService";
+import { computeFitting } from "../../src/core/fittings/fitting";
 import {
   buildProjectMasters,
   collectEstimateRowChecks,
@@ -191,6 +196,54 @@ describe("集計処理", () => {
       ceilingHeight: 2.5,
       note: "",
     });
+  }
+
+  function addGeneral(part3: string, partName: string): void {
+    const [row] = saveEstimateRows(db, {
+      projectId,
+      rows: [{ ...roomRow(part3, 1), calcType: "general" }],
+    });
+    if (!row) throw new Error("汎用計算書の行を作れませんでした");
+    const sheet = getGeneralSheet(db, row.id);
+    const sets = JSON.parse(lowerJson(1)) as CalcSet[];
+    const set = sets[0];
+    const line = set?.lines[0];
+    if (!set || !line) throw new Error("汎用計算書の計算式を作れませんでした");
+    set.partName = partName;
+    line.formulaA = "<SD1>";
+    saveGeneralSheet(db, {
+      id: sheet.id,
+      lowerJson: JSON.stringify(sets),
+      note: "",
+    });
+  }
+
+  function saveSD1(sillHeight: number | null) {
+    const fitting = {
+      symbol: "SD1",
+      width: 0.85,
+      height: 2.1,
+      sillHeight,
+      areaFormula: "",
+      baseboardFormula: "",
+      reinforcementFormula: "",
+    };
+    saveFittings(db, {
+      projectId,
+      rows: [
+        {
+          id: null,
+          ...fitting,
+          name: "",
+          widthFormula: "",
+          heightFormula: "",
+          sillHeightFormula: "",
+          note: "",
+          fromEstimate: 0,
+        },
+      ],
+    });
+    return computeFitting(fitting);
   }
 
   function addRoomWithSets(
@@ -1057,6 +1110,31 @@ describe("集計処理", () => {
     const view = runAggregation(db, projectId);
     // 部位が「補強」なので <SD1> は面積1.79ではなく軸組横補強0.85を採る
     expect(view.items[0].quantity).toBe(0.85);
+  });
+
+  it("汎用計算書の補強セットは <記号> だけで軸組横補強を採る", () => {
+    const computed = saveSD1(null);
+    addGeneral("補強対象", "補強");
+
+    const view = runAggregation(db, projectId);
+    expect(view.items[0]?.quantity).toBe(computed.reinforcement);
+    expect(view.items[0]?.quantity).toBe(0.85);
+  });
+
+  it("汎用計算書の巾木セットは <記号> だけで巾木減を採る", () => {
+    const computed = saveSD1(null);
+    addGeneral("巾木対象", "巾木");
+
+    const view = runAggregation(db, projectId);
+    expect(view.items[0]?.quantity).toBe(computed.baseboardDeduction);
+  });
+
+  it("汎用計算書の壁セットは <記号> だけで面積を採る", () => {
+    saveSD1(null);
+    addGeneral("壁対象", "壁");
+
+    const view = runAggregation(db, projectId);
+    expect(view.items[0]?.quantity).toBe(1.79);
   });
 
   it("部位別入力表のチェック列は行ごとに部位別の名称と数量を返す", () => {

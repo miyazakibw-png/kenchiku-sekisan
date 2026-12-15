@@ -642,11 +642,21 @@ function evaluateRowSheets(
       const variables = {
         CH: row.ceilingHeight ?? 0,
         ...calcVariables([], fittings),
+        ...Object.fromEntries(
+          fittings.flatMap((fitting) => {
+            const reinforcement = computeFitting(fitting).reinforcement;
+            return reinforcement === null
+              ? []
+              : [[`<${fitting.symbol}:RF>`, reinforcement]];
+          }),
+        ),
       };
       evaluations.push({
         context,
         sets,
-        result: evaluateCalcSheet(sets, variables),
+        result: evaluateCalcSheet(sets, variables, (set) =>
+          fittingPartVariables(set, fittingSymbols, variables, partValues),
+        ),
         shapeError: null,
       });
       return;
