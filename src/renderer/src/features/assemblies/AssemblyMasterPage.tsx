@@ -188,6 +188,14 @@ export default function AssemblyMasterPage({
       })),
     [options.units],
   );
+  const aggregationPartEntries: PickEntry[] = useMemo(
+    () =>
+      options.aggregationParts.map((part) => ({
+        value: part.name,
+        label: `${part.id}　${part.name}`,
+      })),
+    [options.aggregationParts],
+  );
 
   /** 科目で絞り込んだうえで、共通ソートキーによる昇順（切替なし） */
   const visible = useMemo(
@@ -568,23 +576,14 @@ export default function AssemblyMasterPage({
               <h3>セット明細{editor.id === null ? "（新規）" : ""}</h3>
               <label className="set-part">
                 セット用部位
-                <input
+                <PickInput
+                  entries={aggregationPartEntries}
                   className="set-part-input"
-                  lang="ja"
+                  halfWidth
+                  commitOnBlur
                   value={editor.setPartInput}
-                  onChange={(e) =>
-                    setEditor((prev) =>
-                      prev === null
-                        ? prev
-                        : { ...prev, setPartInput: e.target.value },
-                    )
-                  }
-                  onBlur={(e) => resolveSetPart(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return;
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                  }}
+                  title="管理用部位。一覧から選べます。番号を打つと名称に変わります"
+                  onCommit={(text) => resolveSetPart(text)}
                 />
                 <span className="set-part-number">
                   {editor.setPartNumber ?? ""}
