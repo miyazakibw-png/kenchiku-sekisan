@@ -174,6 +174,16 @@ export function applyDetail(
   };
 }
 
+export function applyDetailKeepingPart(
+  row: TransferRowDraft,
+  detail: Detail,
+): TransferRowDraft {
+  const next = applyDetail(row, detail);
+  return row.partId !== null || row.partName.trim() !== ""
+    ? { ...next, partId: row.partId, partName: row.partName }
+    : next;
+}
+
 export function formatQuantity(value: number | null): string {
   return value === null ? "" : value.toFixed(2);
 }

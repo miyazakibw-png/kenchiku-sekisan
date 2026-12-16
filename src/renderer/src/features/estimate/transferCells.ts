@@ -98,14 +98,19 @@ const unitCell: CellAccessor = {
   }),
 };
 
-/** コピー・貼り付けできる列（部位ID／明細IDから備考まで。科目IDは対象外） */
+/** コピー・貼り付けできる列（部位ID・明細IDから備考まで。科目IDは対象外） */
 export const TRANSFER_CELL_COLUMNS: {
   label: string;
   upper: CellAccessor | null;
   lower: CellAccessor | null;
 }[] = [
-  { label: "部位ID／明細ID", upper: partIdCell, lower: detailNumberCell },
-  { label: "部位名／名称", upper: textCell("partName"), lower: textCell("name") },
+  { label: "部位ID", upper: partIdCell, lower: null },
+  { label: "明細ID", upper: null, lower: detailNumberCell },
+  {
+    label: "部位名／名称",
+    upper: textCell("partName"),
+    lower: textCell("name"),
+  },
   {
     label: "摘要",
     upper: textCell("descriptionUpper"),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appendTransferRows,
   applyDetail,
+  applyDetailKeepingPart,
   applyEstimateParts,
   emptyTransferRow,
   insertTransferRow,
@@ -182,6 +183,47 @@ describe("転記入力表の行操作", () => {
     expect(kept.unit).toBe("m");
   });
 
+  it("明細マスターを呼び出すと部位が空のときだけマスターの部位を入れる", () => {
+    const detail: Detail = {
+      id: 42,
+      subjectId: 7,
+      detailNumber: 3.02,
+      materialCategory: "仕上",
+      partNumber: 5,
+      partName: "床",
+      name: "ビニル床シート",
+      descriptionUpper: "",
+      descriptionLower: "",
+      unit: "m2",
+      remarksUpper: "",
+      remarksLower: "",
+      estimateDisplay: "",
+      displayOrder: 0,
+      isActive: true,
+      scope: "basic",
+      projectId: null,
+      sourceDetailId: null,
+    };
+
+    const emptyPart = applyDetailKeepingPart(emptyTransferRow(), detail);
+    expect(emptyPart.partId).toBe(5);
+    expect(emptyPart.partName).toBe("床");
+
+    const ownPartName = applyDetailKeepingPart(
+      { ...emptyTransferRow(), partName: "壁" },
+      detail,
+    );
+    expect(ownPartName.partId).toBeNull();
+    expect(ownPartName.partName).toBe("壁");
+
+    const ownPartId = applyDetailKeepingPart(
+      { ...emptyTransferRow(), partId: 99 },
+      detail,
+    );
+    expect(ownPartId.partId).toBe(99);
+    expect(ownPartId.partName).toBe("");
+  });
+
   it("数量は全角も受け付けて小数2桁で保持する", () => {
     expect(parseQuantity("１２．３４５").value).toBe(12.35);
     expect(parseQuantity("").value).toBeNull();
@@ -203,9 +245,9 @@ describe("転記入力表のマス単位のコピー・貼り付け", () => {
       { row: 0, line: 0, col: 0 },
       matrix(
         [
-          "3\t床\t上段",
-          "1.02\tビニル床シート\t下段",
-          "\t\t次の明細の上段",
+          "3\t\t床\t上段",
+          "\t1.02\tビニル床シート\t下段",
+          "\t\t\t次の明細の上段",
         ].join("\n"),
       ),
       masters,
@@ -226,7 +268,7 @@ describe("転記入力表のマス単位のコピー・貼り付け", () => {
   it("科目IDは対象外で、途中のマスからでも貼り付けられる", () => {
     const result = pasteTransferCells(
       [emptyTransferRow()],
-      { row: 0, line: 1, col: 3 },
+      { row: 0, line: 1, col: 4 },
       matrix("12.345\t2"),
       masters,
     );
@@ -243,7 +285,7 @@ describe("転記入力表のマス単位のコピー・貼り付け", () => {
     const result = pasteTransferCells(
       [{ ...emptyTransferRow(), partName: "手書きの部位", name: "手書きの名称" }],
       { row: 0, line: 0, col: 0 },
-      matrix("3\n1.02"),
+      matrix("3\t\n\t1.02"),
       masters,
     );
 
@@ -260,7 +302,7 @@ describe("転記入力表のマス単位のコピー・貼り付け", () => {
     const result = pasteTransferCells(
       [emptyTransferRow()],
       { row: 0, line: 0, col: 0 },
-      matrix("あ\t床"),
+      matrix("あ\t\t床"),
       masters,
     );
     expect(result.errorCount).toBe(1);
@@ -281,9 +323,9 @@ describe("転記入力表のマス単位のコピー・貼り付け", () => {
     expect(
       copyTransferCells(rows, {
         start: { row: 0, line: 0, col: 0 },
-        end: { row: 0, line: 1, col: 1 },
+        end: { row: 0, line: 1, col: 2 },
       }),
-    ).toBe("3\t床\n1.02\tビニル床シート");
+    ).toBe("3\t\t床\n\t1.02\tビニル床シート");
   });
 });
 

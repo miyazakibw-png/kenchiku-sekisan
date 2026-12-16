@@ -15,6 +15,7 @@ import { normalizePastedMatrix, parseTsv } from "@shared/tsv";
 import {
   appendTransferRows,
   applyDetail,
+  applyDetailKeepingPart,
   applyEstimateParts,
   emptyTransferRow,
   formatQuantity,
@@ -35,6 +36,8 @@ import {
   pasteTransferCells,
   type TransferCellPos,
 } from "./transferCells";
+import { resolvePartNumberInput } from "./partNumberInput";
+import { DETAIL_PICK_COLUMNS } from "./detailPickColumns";
 import "./EstimatePartsPage.css";
 import "./TransferSheetPage.css";
 import { useTableResize } from "../../hooks/useTableResize";
@@ -59,7 +62,7 @@ export default function TransferSheetPage({
   options,
   onBack,
 }: Props): JSX.Element {
-  const tableRef = useTableResize("table-widths-transfer-sheet-v1");
+  const tableRef = useTableResize("table-widths-transfer-sheet-v2");
   const [rows, setRows] = useState<TransferRowDraft[]>([]);
   const [selected, setSelected] = useState(0);
   const [message, setMessage] = useState("");
@@ -67,6 +70,10 @@ export default function TransferSheetPage({
   const [source, setSource] = useState<CallSource>("basic");
   const [subjectId, setSubjectId] = useState<number | null>(null);
   const [details, setDetails] = useState<Detail[]>([]);
+  const [numberOptions, setNumberOptions] = useState<{
+    for: number | null;
+    items: Detail[];
+  }>({ for: null, items: [] });
   const [partsOpen, setPartsOpen] = useState(false);
   const [estimateRows, setEstimateRows] = useState<EstimateRow[]>([]);
   /** 行コピー（複数行可。Shift+クリックで広げる） */
@@ -111,6 +118,41 @@ export default function TransferSheetPage({
       ).map((text) => ({ value: text, label: text })),
     [estimateRows],
   );
+  const pickupPartEntries: PickEntry[] = useMemo(
+    () =>
+      options.pickupParts.map((part) => ({
+        value: String(part.id),
+        label: `${part.name}${part.note ? `　${part.note}` : ""}`,
+      })),
+    [options.pickupParts],
+  );
+  const numberEntries: PickEntry[] = useMemo(
+    () =>
+      numberOptions.items.map((item) => ({
+        value: item.detailNumber?.toFixed(2) ?? "",
+        label: `${item.partName} ${item.name} ${item.descriptionLower}`.trim(),
+        cells: [
+          {
+            upper:
+              item.partNumber === null || item.partNumber === undefined
+                ? ""
+                : String(item.partNumber),
+          },
+          { upper: item.detailNumber?.toFixed(2) ?? "" },
+          { upper: item.partName, lower: item.name },
+          {
+            upper: item.descriptionUpper,
+            lower: item.descriptionLower,
+          },
+          { upper: item.unit },
+          {
+            upper: item.remarksUpper,
+            lower: item.remarksLower,
+          },
+        ],
+      })),
+    [numberOptions.items],
+  );
 
   const { markSaved } = useSaveOnLeave(rows, () => save(true));
 
@@ -148,6 +190,38 @@ export default function TransferSheetPage({
           : await window.sekisan.listDetails(subjectId, project.id),
       ))();
   }, [callOpen, project.id, source, subjectId]);
+
+  const loadNumberOptions = useCallback(
+    async (detailSubjectId: number | null): Promise<void> => {
+      setNumberOptions({ for: detailSubjectId, items: [] });
+      if (detailSubjectId === null) return;
+      const projectDetails = await window.sekisan.listDetails(
+        detailSubjectId,
+        project.id,
+      );
+      const basicDetails = await window.sekisan.listDetails(
+        detailSubjectId,
+        null,
+      );
+      const projectNumbers = new Set(
+        projectDetails.map((detail) => detail.detailNumber),
+      );
+      setNumberOptions((current) =>
+        current.for === detailSubjectId
+          ? {
+              for: detailSubjectId,
+              items: [
+                ...projectDetails,
+                ...basicDetails.filter(
+                  (detail) => !projectNumbers.has(detail.detailNumber),
+                ),
+              ],
+            }
+          : current,
+      );
+    },
+    [project.id],
+  );
 
   const save = useCallback(
     async (quiet = false) => {
@@ -196,22 +270,82 @@ export default function TransferSheetPage({
     [history, selected],
   );
 
-  /** 明細IDは打ち換えても名称・摘要・単位は変えない（呼出は「マスター呼出」ボタンで） */
-  const commitDetailNumber = useCallback(
-    (index: number, text: string) => {
-      const trimmed = text.trim();
-      if (trimmed === "") {
+  const applyDetailNumber = useCallback(
+    async (index: number, text: string): Promise<void> => {
+      const row = rows[index];
+      if (!row) return;
+      const value = text.trim();
+      if (value === "") {
         update(index, { detailNumber: null });
         return;
       }
-      const parsed = Number.parseFloat(trimmed);
-      if (Number.isNaN(parsed)) {
+      const number = Number.parseFloat(value);
+      if (Number.isNaN(number)) {
         setMessage("明細IDは数字で入れてください");
         return;
       }
-      update(index, { detailNumber: parsed });
+      history.edit((current) =>
+        updateTransferRow(current, index, { detailNumber: number }),
+      );
+
+      const effectiveSubjectId = row.subjectId ?? inherited[index]?.subjectId;
+      const subjectIds =
+        effectiveSubjectId === null || effectiveSubjectId === undefined
+          ? options.subjects.map((subject) => subject.id)
+          : [effectiveSubjectId];
+      const effectivePartId = row.partId ?? inherited[index]?.partId ?? null;
+      const preferredPartName =
+        row.partName.trim() ||
+        options.pickupParts
+          .find((part) => part.id === effectivePartId)
+          ?.name.trim() ||
+        "";
+      let found: Detail | undefined;
+      for (const subjectKey of subjectIds) {
+        for (const scope of [project.id, null]) {
+          const list = await window.sekisan.listDetails(subjectKey, scope);
+          const hits = list.filter(
+            (detail) =>
+              detail.detailNumber !== null &&
+              Math.abs(detail.detailNumber - number) < 0.005,
+          );
+          if (hits.length === 0) continue;
+          found =
+            (preferredPartName === ""
+              ? undefined
+              : hits.find(
+                  (detail) => detail.partName.trim() === preferredPartName,
+                )) ?? hits[0];
+          break;
+        }
+        if (found) break;
+      }
+      if (!found) {
+        setMessage(`明細ID ${value} の明細が見つかりません`);
+        return;
+      }
+      const detail = found;
+      history.edit((current) => {
+        const currentRow = current[index];
+        return currentRow
+          ? updateTransferRow(
+              current,
+              index,
+              applyDetailKeepingPart(currentRow, detail),
+            )
+          : current;
+      });
+      setMessage(`${detail.name} を呼び出しました`);
     },
-    [update],
+    [
+      history,
+      inherited,
+      options.pickupParts,
+      options.subjects,
+      project.id,
+      rows,
+      update,
+    ],
   );
 
   const materialEntries = useMemo(
@@ -313,6 +447,19 @@ export default function TransferSheetPage({
         setSelectedEnd(row);
       },
       onMouseDown: (event: React.MouseEvent<HTMLInputElement>) => {
+        if (!event.shiftKey) return;
+        event.preventDefault();
+        setCellEnd({ row, line, col });
+        setSelectedEnd(row);
+      },
+    }),
+    [],
+  );
+  const cellCaptureProps = useCallback(
+    (row: number, line: number, col: number) => ({
+      onMouseDownCapture: (
+        event: React.MouseEvent<HTMLTableCellElement>,
+      ): void => {
         if (!event.shiftKey) return;
         event.preventDefault();
         setCellEnd({ row, line, col });
@@ -585,8 +732,14 @@ export default function TransferSheetPage({
             <th className="room">部位Ⅲ</th>
             <th className="subject">科目ID</th>
             <th className="material">仕上区分</th>
-            <th className="no" title="上段に部位ID、下段に明細ID">
-              部位ID／明細ID
+            <th className="no" title="部位マスターの番号">
+              部位ID
+            </th>
+            <th
+              className="no"
+              title="明細番号。打つと名称・摘要・単位・区分を呼び出します（この工事のマスター→無ければ基本マスター）"
+            >
+              明細ID
             </th>
             <th className="name">部位名／名称</th>
             <th>摘要</th>
@@ -606,6 +759,7 @@ export default function TransferSheetPage({
         </thead>
         {rows.map((row, index) => {
           const shown = inherited[index];
+          const effectiveSubjectId = row.subjectId ?? shown.subjectId;
           const isSelected = index >= selectionStart && index <= selectionEnd;
           return (
             <tbody
@@ -798,40 +952,83 @@ export default function TransferSheetPage({
                     }
                   />
                 </td>
-                <td className={`no ${cellClass(index, 0, 0)}`}>
-                  <input
+                <td
+                  className={`no ${cellClass(index, 0, 0)}`}
+                  rowSpan={2}
+                  {...cellCaptureProps(index, 0, 0)}
+                >
+                  <PickInput
+                    entries={pickupPartEntries}
                     className="num"
+                    halfWidth
+                    commitOnBlur
                     value={row.partId === null ? "" : String(row.partId)}
                     placeholder={
                       shown.partId === null ? "" : String(shown.partId)
                     }
-                    title="空欄のときは入力のある上の行と同じ部位IDになります（打ち換えても部位名は変わりません）"
-                    {...cellProps(index, 0, 0)}
-                    onChange={(e) => {
-                      const text = e.target.value.trim();
-                      const parsed = Number.parseInt(text, 10);
+                    title="部位マスターから選べます。番号を打つと部位名がマスターの文字になります（空欄のときは上の行と同じ部位ID）"
+                    onFocus={cellProps(index, 0, 0).onFocus}
+                    onCommit={(text) => {
+                      const resolved = resolvePartNumberInput(
+                        options.pickupParts,
+                        text,
+                        row.partName,
+                      );
                       update(index, {
-                        partId: Number.isNaN(parsed) ? null : parsed,
+                        partId: resolved.partNumber,
+                        partName: resolved.partName,
                       });
                     }}
                   />
                 </td>
-                <td className={cellClass(index, 0, 1)}>
-                  <input
-                    lang="ja"
-                    list="transfer-parts"
-                    value={row.partName}
-                    {...cellProps(index, 0, 1)}
-                    onChange={(e) =>
-                      update(index, { partName: e.target.value })
+                <td
+                  className={`no ${cellClass(index, 1, 1)}`}
+                  rowSpan={2}
+                  {...cellCaptureProps(index, 1, 1)}
+                >
+                  <PickInput
+                    entries={
+                      numberOptions.for === effectiveSubjectId
+                        ? numberEntries
+                        : []
                     }
+                    className="num"
+                    popupColumns={DETAIL_PICK_COLUMNS}
+                    halfWidth
+                    commitOnBlur
+                    value={row.detailNumber?.toFixed(2) ?? ""}
+                    placeholder={shown.detailNumber?.toFixed(2) ?? ""}
+                    title="明細IDを打つ・選ぶと、名称・摘要・単位・区分をこの工事のマスター→無ければ基本マスターから呼び出します（空欄のときは上の行＋0.01）"
+                    onFocus={() => {
+                      cellProps(index, 1, 1).onFocus();
+                      void loadNumberOptions(effectiveSubjectId);
+                    }}
+                    onCommit={(text, picked) => {
+                      if (
+                        picked !== true &&
+                        text.trim() === (row.detailNumber?.toFixed(2) ?? "")
+                      )
+                        return;
+                      void applyDetailNumber(index, text);
+                    }}
                   />
                 </td>
                 <td className={cellClass(index, 0, 2)}>
                   <input
                     lang="ja"
-                    value={row.descriptionUpper}
+                    list="transfer-parts"
+                    value={row.partName}
                     {...cellProps(index, 0, 2)}
+                    onChange={(e) =>
+                      update(index, { partName: e.target.value })
+                    }
+                  />
+                </td>
+                <td className={cellClass(index, 0, 3)}>
+                  <input
+                    lang="ja"
+                    value={row.descriptionUpper}
+                    {...cellProps(index, 0, 3)}
                     onChange={(e) =>
                       update(index, { descriptionUpper: e.target.value })
                     }
@@ -841,12 +1038,12 @@ export default function TransferSheetPage({
                 <td className="unit" />
                 <td className="num future" />
                 <td className="num future" />
-                <td className={cellClass(index, 0, 5)}>
+                <td className={cellClass(index, 0, 6)}>
                   <input
                     lang="ja"
                     value={row.remarks}
                     title="備考の上段"
-                    {...cellProps(index, 0, 5)}
+                    {...cellProps(index, 0, 6)}
                     onChange={(e) => update(index, { remarks: e.target.value })}
                   />
                 </td>
@@ -860,52 +1057,30 @@ export default function TransferSheetPage({
                 </td>
               </tr>
               <tr className="detail-lower">
-                <td className={`no ${cellClass(index, 1, 0)}`}>
-                  <input
-                    className="num"
-                    key={`d-${index}-${row.detailNumber ?? ""}`}
-                    defaultValue={
-                      row.detailNumber === null
-                        ? ""
-                        : row.detailNumber.toFixed(2)
-                    }
-                    placeholder={
-                      shown.detailNumber === null
-                        ? ""
-                        : shown.detailNumber.toFixed(2)
-                    }
-                    title="明細IDは打ち換えても名称は変わりません（呼出は「📂 マスター呼出」ボタンで。空欄のときは上の行＋0.01）"
-                    {...cellProps(index, 1, 0)}
-                    onBlur={(e) => commitDetailNumber(index, e.target.value)}
-                  />
-                </td>
-                <td className={cellClass(index, 1, 1)}>
-                  <input
-                    lang="ja"
-                    value={row.name}
-                    {...cellProps(index, 1, 1)}
-                    onChange={(e) => update(index, { name: e.target.value })}
-                  />
-                </td>
                 <td className={cellClass(index, 1, 2)}>
                   <input
                     lang="ja"
-                    value={row.descriptionLower}
+                    value={row.name}
                     {...cellProps(index, 1, 2)}
+                    onChange={(e) => update(index, { name: e.target.value })}
+                  />
+                </td>
+                <td className={cellClass(index, 1, 3)}>
+                  <input
+                    lang="ja"
+                    value={row.descriptionLower}
+                    {...cellProps(index, 1, 3)}
                     onChange={(e) =>
                       update(index, { descriptionLower: e.target.value })
                     }
                   />
                 </td>
-                <td
-                  className={`num ${cellClass(index, 1, 3)}`}
-                  data-nav-both
-                >
+                <td className={`num ${cellClass(index, 1, 4)}`} data-nav-both>
                   <input
                     className="num"
                     key={`q-${index}-${formatQuantity(row.quantity)}`}
                     defaultValue={formatQuantity(row.quantity)}
-                    {...cellProps(index, 1, 3)}
+                    {...cellProps(index, 1, 4)}
                     onBlur={(e) => {
                       const parsed = parseQuantity(e.target.value);
                       if (parsed.error) {
@@ -916,14 +1091,11 @@ export default function TransferSheetPage({
                     }}
                   />
                 </td>
-                <td
-                  className={`unit ${cellClass(index, 1, 4)}`}
-                  data-nav-both
-                >
+                <td className={`unit ${cellClass(index, 1, 5)}`} data-nav-both>
                   <input
                     list="transfer-units"
                     value={row.unit}
-                    {...cellProps(index, 1, 4)}
+                    {...cellProps(index, 1, 5)}
                     onChange={(e) =>
                       update(index, {
                         unit: resolveMasterName(unitEntries, e.target.value),
@@ -933,12 +1105,12 @@ export default function TransferSheetPage({
                 </td>
                 <td className="num future" title="将来用（単価）" />
                 <td className="num future" title="将来用（金額）" />
-                <td className={cellClass(index, 1, 5)}>
+                <td className={cellClass(index, 1, 6)}>
                   <input
                     lang="ja"
                     value={row.remarksLower}
                     title="備考の下段"
-                    {...cellProps(index, 1, 5)}
+                    {...cellProps(index, 1, 6)}
                     onChange={(e) =>
                       update(index, { remarksLower: e.target.value })
                     }
@@ -952,7 +1124,8 @@ export default function TransferSheetPage({
 
       <p className="hint">
         Ａ〜Ｉ（部位Ⅰ〜部位Ⅲ・型枠・科目ID・仕上区分）と部位IDは入力が無ければ入力のある上の行と同じ扱い、明細IDは入力が無ければ上の行＋0.01です（薄い文字が引き継ぐ内容）。
-        エクセルとのコピー・貼り付けは、部位ID／明細ID〜備考の1マスをエクセルの1セルとして扱います（上段・下段がそれぞれエクセルの1行）。カーソルのマスが左上になり、Shift+クリックで範囲を広げられます。
+        部位IDと明細IDは別の列です（部位IDは上段、明細IDは下段の行としてエクセルの1セル）。部位IDを打つと部位名、明細IDを打つと名称・摘要・単位・区分をマスターから呼び出します（貼り付けでは呼び出しません）。
+        エクセルとのコピー・貼り付けは、部位ID・明細IDから備考までの1マスをエクセルの1セルとして扱います（上段・下段がそれぞれエクセルの1行）。カーソルのマスが左上になり、Shift+クリックで範囲を広げられます。
         明細は全て1明細入力で、セット明細は呼び出しません。単価・金額は将来用の空欄です。メモはどこにも連動しません。
         ここで入力したものは集計書兼工事マスターにのみ計上し、根拠集計には出しません。
       </p>
