@@ -58,7 +58,7 @@ const subjects: Subject[] = [
 ];
 
 describe("集計書グリッドの表示文字", () => {
-  it("見出し1行と明細2行を10列に展開し、rowSpan値は上段だけに置く", () => {
+  it("見出し1行と明細2行を11列に展開し、部位番号と明細番号を別の行に置く", () => {
     const lines: AggregateGridLine[] = [
       {
         kind: "heading",
@@ -74,13 +74,26 @@ describe("集計書グリッドの表示文字", () => {
     const grid = buildAggregateGrid(lines, {}, subjects);
 
     expect(grid).toHaveLength(5);
-    expect(grid.every((row) => row.length === 10)).toBe(true);
-    expect(grid[0]).toEqual(["10", "工種科目", "", "", "", "", "", "", "", ""]);
+    expect(grid.every((row) => row.length === 11)).toBe(true);
+    expect(grid[0]).toEqual([
+      "10",
+      "工種科目",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
     expect(grid[1]).toEqual([
       "10",
       "10 工種科目",
       "材種",
       "20",
+      "",
       "部位名",
       "摘要上",
       "",
@@ -89,8 +102,10 @@ describe("集計書グリッドの表示文字", () => {
       "積算用表示",
     ]);
     expect(grid[2].slice(0, 3)).toEqual(["", "", ""]);
-    expect(grid[2][9]).toBe("");
-    expect(grid[3][4]).toBe("別の部位");
+    expect(grid[2][3]).toBe("");
+    expect(grid[2][4]).toBe("30");
+    expect(grid[2][10]).toBe("");
+    expect(grid[3][5]).toBe("別の部位");
   });
 
   it("編集値を表示に反映し、手入力明細は編集数量を文字列にする", () => {
@@ -128,6 +143,7 @@ describe("集計書グリッドの表示文字", () => {
       "10 工種科目",
       "更新材種",
       "99",
+      "",
       "更新部位",
       "更新摘要上",
       "",
@@ -136,6 +152,7 @@ describe("集計書グリッドの表示文字", () => {
       "更新表示",
     ]);
     expect(grid[1]).toEqual([
+      "",
       "",
       "",
       "",
@@ -155,7 +172,7 @@ describe("集計書グリッドの表示文字", () => {
       {},
       subjects,
     );
-    expect(grid[1][6]).toBe("12.00");
+    expect(grid[1][7]).toBe("12.00");
   });
 });
 
@@ -207,8 +224,8 @@ describe("集計書の範囲科目変更", () => {
   it("下段だけに触れる範囲でもその明細を含める", () => {
     expect(
       itemsInGridRange(lines, {
-        anchor: { row: 2, col: 4 },
-        end: { row: 2, col: 4 },
+        anchor: { row: 2, col: 5 },
+        end: { row: 2, col: 5 },
       }).map((row) => row.masterKey),
     ).toEqual(["item-1"]);
   });
@@ -217,7 +234,7 @@ describe("集計書の範囲科目変更", () => {
     expect(
       itemsInGridRange(lines, {
         anchor: { row: 0, col: 0 },
-        end: { row: 0, col: 9 },
+        end: { row: 0, col: 10 },
       }),
     ).toEqual([]);
   });
@@ -225,8 +242,8 @@ describe("集計書の範囲科目変更", () => {
   it("逆向きの範囲でも画面上の順に明細を1回ずつ返す", () => {
     expect(
       itemsInGridRange(lines, {
-        anchor: { row: 4, col: 8 },
-        end: { row: 1, col: 4 },
+        anchor: { row: 4, col: 9 },
+        end: { row: 1, col: 5 },
       }).map((row) => row.masterKey),
     ).toEqual(["item-1", "item-2"]);
   });

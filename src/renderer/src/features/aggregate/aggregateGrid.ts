@@ -69,6 +69,7 @@ export function buildAggregateGrid(
         "",
         "",
         "",
+        "",
       ]);
       continue;
     }
@@ -81,6 +82,7 @@ export function buildAggregateGrid(
       subject ? `${subject.id} ${subject.name}` : "",
       draft.materialCategory,
       numberText(draft.partNumber),
+      "",
       draft.partName,
       draft.descriptionUpper,
       "",
@@ -89,6 +91,7 @@ export function buildAggregateGrid(
       draft.estimateDisplay ?? "",
     ]);
     grid.push([
+      "",
       "",
       "",
       "",

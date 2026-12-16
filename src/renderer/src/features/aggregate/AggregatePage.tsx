@@ -69,7 +69,8 @@ const COLUMNS = [
   "科目ID",
   "科目名称",
   "材種区分",
-  "部位番号／明細番号",
+  "部位番号",
+  "明細番号",
   "部位名／名称",
   "摘要",
   "数量",
@@ -78,7 +79,7 @@ const COLUMNS = [
   "積算用表示",
 ] as const;
 
-const COLUMN_WIDTHS = [54, 120, 78, 120, 190, 190, 80, 46, 120, 90];
+const COLUMN_WIDTHS = [54, 120, 78, 60, 60, 190, 190, 80, 46, 120, 90];
 
 const EMPTY_ADD_SET_DETAIL_FORM: AddDetailFormState = {
   subjectId: null,
@@ -1843,9 +1844,10 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(upperGridRow, 3)}
+                    className={rangeCellClass(upperGridRow, 3, 2)}
                     data-grow={upperGridRow}
                     data-gcol={3}
+                    rowSpan={2}
                   >
                     <input
                       className="number"
@@ -1856,9 +1858,23 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(upperGridRow, 4)}
+                    className={rangeCellClass(upperGridRow, 4, 2)}
                     data-grow={upperGridRow}
                     data-gcol={4}
+                    rowSpan={2}
+                  >
+                    <input
+                      className="number"
+                      value={numText(item, "detailNumber", draft.detailNumber)}
+                      {...numEvents(item, "detailNumber", (text) =>
+                        editItem(item, { detailNumber: toNumber(text) }),
+                      )}
+                    />
+                  </td>
+                  <td
+                    className={rangeCellClass(upperGridRow, 5)}
+                    data-grow={upperGridRow}
+                    data-gcol={5}
                   >
                     <input
                       lang="ja"
@@ -1870,9 +1886,9 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(upperGridRow, 5)}
+                    className={rangeCellClass(upperGridRow, 6)}
                     data-grow={upperGridRow}
-                    data-gcol={5}
+                    data-gcol={6}
                   >
                     <input
                       lang="ja"
@@ -1884,11 +1900,6 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(upperGridRow, 6)}
-                    data-grow={upperGridRow}
-                    data-gcol={6}
-                  />
-                  <td
                     className={rangeCellClass(upperGridRow, 7)}
                     data-grow={upperGridRow}
                     data-gcol={7}
@@ -1897,6 +1908,11 @@ export default function AggregatePage({
                     className={rangeCellClass(upperGridRow, 8)}
                     data-grow={upperGridRow}
                     data-gcol={8}
+                  />
+                  <td
+                    className={rangeCellClass(upperGridRow, 9)}
+                    data-grow={upperGridRow}
+                    data-gcol={9}
                   >
                     <input
                       lang="ja"
@@ -1910,13 +1926,13 @@ export default function AggregatePage({
                   <td
                     className={rangeCellClass(
                       upperGridRow,
-                      9,
+                      10,
                       2,
                       1,
                       "estimate-display",
                     )}
                     data-grow={upperGridRow}
-                    data-gcol={9}
+                    data-gcol={10}
                     rowSpan={2}
                     title={
                       fixedEstimateDisplay.has(item.masterKey)
@@ -1943,22 +1959,9 @@ export default function AggregatePage({
                 </tr>
                 <tr className="detail-lower">
                   <td
-                    className={rangeCellClass(lowerGridRow, 3)}
+                    className={rangeCellClass(lowerGridRow, 5)}
                     data-grow={lowerGridRow}
-                    data-gcol={3}
-                  >
-                    <input
-                      className="number"
-                      value={numText(item, "detailNumber", draft.detailNumber)}
-                      {...numEvents(item, "detailNumber", (text) =>
-                        editItem(item, { detailNumber: toNumber(text) }),
-                      )}
-                    />
-                  </td>
-                  <td
-                    className={rangeCellClass(lowerGridRow, 4)}
-                    data-grow={lowerGridRow}
-                    data-gcol={4}
+                    data-gcol={5}
                   >
                     <input
                       lang="ja"
@@ -1968,9 +1971,9 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(lowerGridRow, 5)}
+                    className={rangeCellClass(lowerGridRow, 6)}
                     data-grow={lowerGridRow}
-                    data-gcol={5}
+                    data-gcol={6}
                   >
                     <input
                       lang="ja"
@@ -1982,9 +1985,9 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(lowerGridRow, 6, 1, 1, "number")}
+                    className={rangeCellClass(lowerGridRow, 7, 1, 1, "number")}
                     data-grow={lowerGridRow}
-                    data-gcol={6}
+                    data-gcol={7}
                   >
                     {item.manual ? (
                       <input
@@ -2004,9 +2007,9 @@ export default function AggregatePage({
                     )}
                   </td>
                   <td
-                    className={rangeCellClass(lowerGridRow, 7)}
+                    className={rangeCellClass(lowerGridRow, 8)}
                     data-grow={lowerGridRow}
-                    data-gcol={7}
+                    data-gcol={8}
                     data-nav-both
                   >
                     <PickInput
@@ -2024,9 +2027,9 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(lowerGridRow, 8)}
+                    className={rangeCellClass(lowerGridRow, 9)}
                     data-grow={lowerGridRow}
-                    data-gcol={8}
+                    data-gcol={9}
                   >
                     <input
                       lang="ja"
