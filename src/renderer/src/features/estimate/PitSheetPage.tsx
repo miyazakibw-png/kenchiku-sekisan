@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   EstimateRowDraft,
   Fitting,
@@ -131,6 +138,28 @@ interface Props {
   printMode?: boolean;
   /** 表の題名（面積計算書など。省略はピット計算書） */
   sheetName?: string;
+}
+
+const PIT_UPPER_HEIGHT_KEY = "pit-sheet-upper-height-v1";
+const PIT_UPPER_MIN_HEIGHT = 200;
+const PIT_SPLITTER_HEIGHT = 6;
+const PIT_LOWER_MIN_HEIGHT = 180;
+
+function initialPitUpperHeight(): number {
+  const saved = window.localStorage.getItem(PIT_UPPER_HEIGHT_KEY);
+  const parsed = saved === null ? Number.NaN : Number(saved);
+  return Number.isFinite(parsed) && parsed > 0
+    ? parsed
+    : window.innerHeight * 0.5;
+}
+
+function clampPitUpperHeight(height: number, maximum: number): number {
+  return Math.round(
+    Math.min(
+      Math.max(height, PIT_UPPER_MIN_HEIGHT),
+      Math.max(maximum, PIT_UPPER_MIN_HEIGHT),
+    ),
+  );
 }
 
 const ALIGNS_SIDE: { key: PitAlign; label: string }[] = [
@@ -348,10 +377,63 @@ export default function PitSheetPage({
   const [showTrace, setShowTrace] = useState(false);
   /** 図（平面図）を画面いっぱいに開いているか */
   const [expanded, setExpanded] = useState(false);
+  const [upperHeight, setUpperHeight] = useState(initialPitUpperHeight);
+  const [upperHeightMax, setUpperHeightMax] = useState(
+    () => window.innerHeight,
+  );
+  const pageRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const splitterRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  const upperDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startHeight: number;
+  } | null>(null);
+  const visibleUpperHeight = clampPitUpperHeight(upperHeight, upperHeightMax);
   /** ピット間の表で長さをまとめる単位（mm） */
   const [wallStep, setWallStep] = useState<number>(PIT_LENGTH_STEPS[0]);
   /** マウスを置いているピット間（図と表で同じ本を濃く出す） */
   const [hoverWallId, setHoverWallId] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (printMode) return;
+    const page = pageRef.current;
+    const toolbar = toolbarRef.current;
+    const splitter = splitterRef.current;
+    const hint = hintRef.current;
+    if (!page || !toolbar || !splitter || !hint) return;
+
+    const updateMaximum = (): void => {
+      const hintStyle = window.getComputedStyle(hint);
+      const hintMargins =
+        (Number.parseFloat(hintStyle.marginTop) || 0) +
+        (Number.parseFloat(hintStyle.marginBottom) || 0);
+      const hintHeight = hint.getBoundingClientRect().height + hintMargins;
+      const available =
+        page.clientHeight -
+        toolbar.getBoundingClientRect().height -
+        (expanded
+          ? PIT_SPLITTER_HEIGHT
+          : splitter.getBoundingClientRect().height) -
+        hintHeight -
+        PIT_LOWER_MIN_HEIGHT;
+      setUpperHeightMax(Math.max(PIT_UPPER_MIN_HEIGHT, available));
+    };
+
+    const observer = new ResizeObserver(updateMaximum);
+    observer.observe(page);
+    observer.observe(toolbar);
+    observer.observe(splitter);
+    observer.observe(hint);
+    window.addEventListener("resize", updateMaximum);
+    updateMaximum();
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateMaximum);
+    };
+  }, [expanded, printMode]);
 
   const plan = useMemo(() => {
     const rects = layoutPits(pits);
@@ -1884,6 +1966,32 @@ export default function PitSheetPage({
     </table>
   );
 
+  const pitWallsSection = (
+    <section className="pit-walls">
+      <div className="section-bar">
+        <h3>{pitWord}間（種類＝線の色）</h3>
+        <label title="表の長さをまとめる単位を選びます">
+          長さのまとめ
+          <select
+            value={wallStep}
+            onChange={(e) => setWallStep(Number(e.target.value))}
+          >
+            {PIT_LENGTH_STEPS.map((step) => (
+              <option key={step} value={step}>
+                {step}mmごと
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="pit-wall-tables">
+        {wallTables}
+        {walls.length > 0 && wallList}
+      </div>
+    </section>
+  );
+
   if (printMode)
     return (
       <CalcPrintSheet
@@ -1901,8 +2009,8 @@ export default function PitSheetPage({
     );
 
   return (
-    <div className="room-sheet-page pit-sheet-page">
-      <div className="toolbar">
+    <div className="room-sheet-page pit-sheet-page" ref={pageRef}>
+      <div className="toolbar" ref={toolbarRef}>
         <button type="button" onClick={closePage}>
           ← 部位別入力表へ
         </button>
@@ -1932,567 +2040,574 @@ export default function PitSheetPage({
         <span className="status">{message}</span>
       </div>
 
-      <div className={expanded ? "pit-upper expanded" : "pit-upper"}>
-        <section className="pit-list">
-          <div className="section-bar">
-            <h3>
-              {pitWord}（Ｐ1が基準・深さだけ手入力・数量は自動）
-              <span
-                className="ceiling-height"
-                title="部位別入力表の天井高さ。深さはこの値にそろいます（深さを書き換えたピットはそのまま）"
-              >
-                　天井高さ（部位別入力表）
-                {row.ceilingHeight === null
-                  ? "－"
-                  : formatNumber(row.ceilingHeight, 2)}
+      <div
+        className={expanded ? "pit-upper expanded" : "pit-upper"}
+        style={expanded ? undefined : { height: `${visibleUpperHeight}px` }}
+      >
+        <div className="pit-side">
+          <section className="pit-list">
+            <div className="section-bar">
+              <h3>
+                {pitWord}（Ｐ1が基準・深さだけ手入力・数量は自動）
+                <span
+                  className="ceiling-height"
+                  title="部位別入力表の天井高さ。深さはこの値にそろいます（深さを書き換えたピットはそのまま）"
+                >
+                  　天井高さ（部位別入力表）
+                  {row.ceilingHeight === null
+                    ? "－"
+                    : formatNumber(row.ceilingHeight, 2)}
+                </span>
+              </h3>
+              <label title="「□を作る」で、欠いた所の内側に空けるすき間（Ｌ型は2方・コ型は3方）">
+                □のすき間（m）
+                <input
+                  data-half="1"
+                  className="num"
+                  defaultValue={notchGap}
+                  onBlur={(e) => setNotchGap(parseNumber(e.target.value) ?? 0)}
+                />
+              </label>
+              <button type="button" onClick={addPit}>
+                ＋ {pitWord}追加
+              </button>
+              <span className="status">
+                そろえ（「選」を2つ以上・はじめのＰに合わせます）
               </span>
-            </h3>
-            <label title="「□を作る」で、欠いた所の内側に空けるすき間（Ｌ型は2方・コ型は3方）">
-              □のすき間（m）
-              <input
-                data-half="1"
-                className="num"
-                defaultValue={notchGap}
-                onBlur={(e) => setNotchGap(parseNumber(e.target.value) ?? 0)}
-              />
-            </label>
-            <button type="button" onClick={addPit}>
-              ＋ {pitWord}追加
-            </button>
-            <span className="status">
-              そろえ（「選」を2つ以上・はじめのＰに合わせます）
-            </span>
-            <button
-              type="button"
-              title="選んだ四角の左の辺を一直線にします"
-              disabled={picked.length < 2}
-              onClick={() => alignPicked("left")}
-            >
-              左でそろえる
-            </button>
-            <button
-              type="button"
-              title="選んだ四角の右の辺を一直線にします（Ｘ通りに合わせるとき）"
-              disabled={picked.length < 2}
-              onClick={() => alignPicked("right")}
-            >
-              右でそろえる
-            </button>
-            <button
-              type="button"
-              title="選んだ四角の上の辺を一直線にします"
-              disabled={picked.length < 2}
-              onClick={() => alignPicked("top")}
-            >
-              上でそろえる
-            </button>
-            <button
-              type="button"
-              title="選んだ四角の下の辺を一直線にします"
-              disabled={picked.length < 2}
-              onClick={() => alignPicked("bottom")}
-            >
-              下でそろえる
-            </button>
-            <button
-              type="button"
-              disabled={picked.length === 0}
-              onClick={() => setPicked([])}
-            >
-              選び直す
-            </button>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th title={`まとめてそろえる${pitWord}を選びます`}>選</th>
-                <th>記号</th>
-                <th className="num">X（m）</th>
-                <th className="num">Y（m）</th>
-                <th className="num">深さ（m）</th>
-                <th>形</th>
-                <th>欠く所</th>
-                <th className="num">欠きX（m）</th>
-                <th className="num">欠きY（m）</th>
-                <th className="num">欠き位置（m）</th>
-                <th>基準</th>
-                <th>置き方</th>
-                <th>そろえ／Y位置</th>
-                <th className="num">すき間／X位置</th>
-                {PIT_LIST_QUANTITY_COLUMNS.map((column) => (
-                  <th className="num quantity-header" key={column.field}>
+              <button
+                type="button"
+                title="選んだ四角の左の辺を一直線にします"
+                disabled={picked.length < 2}
+                onClick={() => alignPicked("left")}
+              >
+                左でそろえる
+              </button>
+              <button
+                type="button"
+                title="選んだ四角の右の辺を一直線にします（Ｘ通りに合わせるとき）"
+                disabled={picked.length < 2}
+                onClick={() => alignPicked("right")}
+              >
+                右でそろえる
+              </button>
+              <button
+                type="button"
+                title="選んだ四角の上の辺を一直線にします"
+                disabled={picked.length < 2}
+                onClick={() => alignPicked("top")}
+              >
+                上でそろえる
+              </button>
+              <button
+                type="button"
+                title="選んだ四角の下の辺を一直線にします"
+                disabled={picked.length < 2}
+                onClick={() => alignPicked("bottom")}
+              >
+                下でそろえる
+              </button>
+              <button
+                type="button"
+                disabled={picked.length === 0}
+                onClick={() => setPicked([])}
+              >
+                選び直す
+              </button>
+            </div>
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th title={`まとめてそろえる${pitWord}を選びます`}>選</th>
+                  <th>記号</th>
+                  <th className="num">X（m）</th>
+                  <th className="num">Y（m）</th>
+                  <th className="num">深さ（m）</th>
+                  <th>形</th>
+                  <th>欠く所</th>
+                  <th className="num">欠きX（m）</th>
+                  <th className="num">欠きY（m）</th>
+                  <th className="num">欠き位置（m）</th>
+                  <th>基準</th>
+                  <th>置き方</th>
+                  <th>そろえ／Y位置</th>
+                  <th className="num">すき間／X位置</th>
+                  {PIT_LIST_QUANTITY_COLUMNS.map((column) => (
+                    <th className="num quantity-header" key={column.field}>
                     <span className="quantity-header-label">{column.label}</span>
                     <span className="quantity-header-symbol">{column.symbol}</span>
-                  </th>
-                ))}
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="pit-total">
-                <td></td>
-                <td
-                  className="symbol"
-                  onClick={() => useSymbol("PA")}
-                  title={`全部の${pitWord}の合計。クリックで計算式へ（部位で中身が変わります）`}
-                >
-                  ＰＡ
-                </td>
-                <td colSpan={12}>合計（全{pitWord}）</td>
-                {PIT_LIST_QUANTITY_COLUMNS.map((column) => {
-                  const symbol = column.totalSymbol;
-                  return symbol ? (
-                    <td
-                      className="num quantity-symbol"
-                      key={column.field}
-                      onClick={() => useSymbol(symbol)}
-                      title={`クリックで計算式へ（${symbol}）`}
-                    >
-                      {formatNumber(total[column.field], 2)}
-                    </td>
-                  ) : (
-                    <td className="num" key={column.field}></td>
-                  );
-                })}
-                <td></td>
-              </tr>
-              {pits.map((pit, index) => (
-                <tr key={pit.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={picked.includes(pit.id)}
-                      onChange={() =>
-                        setPicked((current) =>
-                          current.includes(pit.id)
-                            ? current.filter((each) => each !== pit.id)
-                            : [...current, pit.id],
-                        )
-                      }
-                    />
-                  </td>
+                    </th>
+                  ))}
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="pit-total">
+                  <td></td>
                   <td
                     className="symbol"
-                    onClick={() => useSymbol(pitFormulaSymbol(index))}
-                    title="クリックで計算式へ（部位で中身が変わります）"
+                    onClick={() => useSymbol("PA")}
+                    title={`全部の${pitWord}の合計。クリックで計算式へ（部位で中身が変わります）`}
                   >
-                    {pit.symbol}
+                    ＰＡ
                   </td>
-                  <td className="num">
-                    {pit.points ? (
-                      formatNumber(pit.x, 2)
-                    ) : (
-                      <input
-                        data-half="1"
-                        className="num"
-                        defaultValue={pit.x}
-                        key={`x-${pit.id}-${pit.x}`}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            x: parseNumber(e.target.value) ?? 0,
-                          })
-                        }
-                      />
-                    )}
-                  </td>
-                  <td className="num">
-                    {pit.points ? (
-                      formatNumber(pit.y, 2)
-                    ) : (
-                      <input
-                        data-half="1"
-                        className="num"
-                        defaultValue={pit.y}
-                        key={`y-${pit.id}-${pit.y}`}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            y: parseNumber(e.target.value) ?? 0,
-                          })
-                        }
-                      />
-                    )}
-                  </td>
-                  <td className="num">
-                    <input
-                      data-half="1"
-                      className="num"
-                      defaultValue={pit.depth}
-                      key={`d-${pit.id}-${pit.depth}`}
-                      title="空欄は部位別入力表の天井高さにそろいます。書き換えるとそのまま（消すと天井高さに戻ります）"
-                      onBlur={(e) => {
-                        const parsed = parseNumber(e.target.value);
-                        editPit(
-                          pit.id,
-                          parsed === null
-                            ? {
-                                depth: row.ceilingHeight ?? pit.depth,
-                                depthManual: false,
-                              }
-                            : { depth: parsed, depthManual: true },
-                        );
-                      }}
-                    />
-                  </td>
-                  <td>
-                    {pit.points ? (
-                      `自由 ${pitPolygon(pit).length}角`
-                    ) : (
-                      <select
-                        value={pit.kind ?? "rect"}
-                        onChange={(e) =>
-                          changeShapes([pit.id], (one) =>
-                            setPitKind(one, e.target.value as PitKind),
-                          )
-                        }
-                      >
-                        <option value="rect">四角</option>
-                        <option value="L">Ｌ型</option>
-                        <option value="U">コ型</option>
-                      </select>
-                    )}
-                  </td>
-                  <td>
-                    {pit.points || !pit.kind ? (
-                      ""
-                    ) : pit.kind === "L" ? (
-                      <select
-                        value={pit.cutCorner ?? "br"}
-                        onChange={(e) =>
-                          editPit(pit.id, {
-                            cutCorner: e.target.value as PitCorner,
-                          })
-                        }
-                      >
-                        <option value="tl">左上</option>
-                        <option value="tr">右上</option>
-                        <option value="bl">左下</option>
-                        <option value="br">右下</option>
-                      </select>
-                    ) : (
-                      <select
-                        value={pit.cutSide ?? "bottom"}
-                        onChange={(e) =>
-                          editPit(pit.id, {
-                            cutSide: e.target.value as PitSide,
-                          })
-                        }
-                      >
-                        <option value="top">上の辺</option>
-                        <option value="bottom">下の辺</option>
-                        <option value="left">左の辺</option>
-                        <option value="right">右の辺</option>
-                      </select>
-                    )}
-                  </td>
-                  <td className="num">
-                    {pit.points || !pit.kind ? (
-                      ""
-                    ) : (
-                      <input
-                        data-half="1"
-                        className="num"
-                        key={`cw-${pit.id}-${pit.cutW ?? 0}`}
-                        defaultValue={pit.cutW ?? 0}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            cutW: parseNumber(e.target.value) ?? 0,
-                          })
-                        }
-                      />
-                    )}
-                  </td>
-                  <td className="num">
-                    {pit.points || !pit.kind ? (
-                      ""
-                    ) : (
-                      <input
-                        data-half="1"
-                        className="num"
-                        key={`cd-${pit.id}-${pit.cutD ?? 0}`}
-                        defaultValue={pit.cutD ?? 0}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            cutD: parseNumber(e.target.value) ?? 0,
-                          })
-                        }
-                      />
-                    )}
-                  </td>
-                  <td className="num">
-                    {pit.points || pit.kind !== "U" ? (
-                      ""
-                    ) : (
-                      <input
-                        data-half="1"
-                        className="num"
-                        title="欠きの始まり（上の辺・下の辺は左から、左の辺・右の辺は上から）"
-                        key={`ca-${pit.id}-${pit.cutAt ?? ""}`}
-                        defaultValue={pit.cutAt ?? ""}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            cutAt: parseNumber(e.target.value) ?? undefined,
-                          })
-                        }
-                      />
-                    )}
-                  </td>
-                  <td>
-                    {index === 0 ? (
-                      "基準（中央）"
-                    ) : (
-                      <select
-                        value={pit.baseId ?? pits[index - 1]?.id ?? ""}
-                        onChange={(e) =>
-                          editPit(pit.id, { baseId: e.target.value })
-                        }
-                      >
-                        {pits.slice(0, index).map((base) => (
-                          <option key={base.id} value={base.id}>
-                            {base.symbol}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                  <td>
-                    {index === 0 ? (
-                      ""
-                    ) : (
-                      <select
-                        value={pit.direction}
-                        onChange={(e) =>
-                          editPit(pit.id, {
-                            direction: e.target.value as PitDirection,
-                          })
-                        }
-                      >
-                        {DIRECTIONS.map((direction) => (
-                          <option key={direction.key} value={direction.key}>
-                            {direction.label}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                  <td>
-                    {index === 0 ? (
-                      ""
-                    ) : pit.direction === "free" ? (
-                      <input
-                        data-half="1"
-                        className="num"
-                        key={`oy-${pit.id}-${pit.offsetY ?? 0}`}
-                        defaultValue={pit.offsetY ?? 0}
-                        title={`基準${pitWord}の上からの位置（m）`}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            offsetY: parseNumber(e.target.value) ?? 0,
-                          })
-                        }
-                      />
-                    ) : (
-                      <select
-                        value={pit.align ?? "start"}
-                        onChange={(e) =>
-                          editPit(pit.id, {
-                            align: e.target.value as PitAlign,
-                          })
-                        }
-                      >
-                        {(pit.direction === "up" || pit.direction === "down"
-                          ? ALIGNS_UPDOWN
-                          : ALIGNS_SIDE
-                        ).map((align) => (
-                          <option key={align.key} value={align.key}>
-                            {align.label}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </td>
-                  <td className="num">
-                    {index === 0 ? (
-                      ""
-                    ) : pit.direction === "free" ? (
-                      <input
-                        data-half="1"
-                        className="num"
-                        key={`ox-${pit.id}-${pit.offsetX ?? 0}`}
-                        defaultValue={pit.offsetX ?? 0}
-                        title={`基準${pitWord}の左からの位置（m）`}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            offsetX: parseNumber(e.target.value) ?? 0,
-                          })
-                        }
-                      />
-                    ) : (
-                      <input
-                        data-half="1"
-                        className="num"
-                        defaultValue={pit.gap}
-                        key={`g-${pit.id}-${pit.gap}`}
-                        onBlur={(e) =>
-                          editPit(pit.id, {
-                            gap: parseNumber(e.target.value) ?? DEFAULT_PIT_GAP,
-                          })
-                        }
-                      />
-                    )}
-                  </td>
+                  <td colSpan={12}>合計（全{pitWord}）</td>
                   {PIT_LIST_QUANTITY_COLUMNS.map((column) => {
-                    const symbol = `${column.symbol}${index + 1}`;
-                    return (
+                    const symbol = column.totalSymbol;
+                    return symbol ? (
                       <td
                         className="num quantity-symbol"
                         key={column.field}
                         onClick={() => useSymbol(symbol)}
                         title={`クリックで計算式へ（${symbol}）`}
                       >
-                        {formatNumber(quantities[index]?.[column.field] ?? 0, 2)}
+                        {formatNumber(total[column.field], 2)}
                       </td>
+                    ) : (
+                      <td className="num" key={column.field}></td>
                     );
                   })}
-                  <td>
-                    {pitNotch(pit) && (
-                      <button
-                        type="button"
-                        title={`欠いた所に四角の${pitWord}を足します（囲まれる側は「すき間」欄の分だけ離します）`}
-                        onClick={() => addNotchPit(pit.id)}
-                      >
-                        □を作る
-                      </button>
-                    )}
-                    <button type="button" onClick={() => removePit(pit.id)}>
-                      削除
-                    </button>
-                  </td>
+                  <td></td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="section-bar beam-bar">
-            <h3>
-              梁型（置いたあとも直せます／高い梁Hで分かれた1本ずつ消せます）
-            </h3>
-          </div>
-          <table className="grid pit-beams">
-            <thead>
-              <tr>
-                <th>{pitWord}</th>
-                <th>向き</th>
-                <th className="num">梁W（m）</th>
-                <th className="num">梁H（m）</th>
-                <th className="num">位置（m）</th>
-                <th className="num">区間（m）</th>
-                <th className="num">長さ（m）</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {plan.beams.map((beam) => {
-                const pit = pits.find((each) => each.id === beam.pitId);
-                const across = (beam.axis === "X" ? pit?.y : pit?.x) ?? 0;
-                const span = beam.segments.length || 1;
-                return beam.segments.map((segment, order) => (
-                  <tr key={`${beam.id}-${segment.index}`}>
-                    {order === 0 && (
-                      <>
-                        <td rowSpan={span}>{beam.symbol}</td>
-                        <td rowSpan={span}>
-                          {beam.axis === "E" ? (
-                            "壁沿い（斜め可）"
-                          ) : (
-                            <select
-                              value={beam.axis}
-                              onChange={(e) =>
-                                editBeam(beam.id, {
-                                  axis: e.target.value === "Y" ? "Y" : "X",
-                                  removed: [],
-                                })
-                              }
-                            >
-                              <option value="X">X方向</option>
-                              <option value="Y">Y方向</option>
-                            </select>
-                          )}
-                        </td>
-                        <td className="num" rowSpan={span}>
-                          <input
-                            data-half="1"
-                            className="num"
-                            key={`bw-${beam.id}-${beam.width}`}
-                            defaultValue={beam.width}
-                            onBlur={(e) =>
-                              editBeam(beam.id, {
-                                width: parseNumber(e.target.value) ?? 0.3,
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="num" rowSpan={span}>
-                          <input
-                            data-half="1"
-                            className="num"
-                            key={`bh-${beam.id}-${beam.height}`}
-                            defaultValue={beam.height}
-                            onBlur={(e) =>
-                              editBeam(beam.id, {
-                                height: parseNumber(e.target.value) ?? 0.6,
-                                removed: [],
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="num" rowSpan={span}>
-                          {beam.axis === "E" ? (
-                            "壁の上"
-                          ) : (
-                            <input
-                              data-half="1"
-                              className="num"
-                              key={`bp-${beam.id}-${beam.position}`}
-                              defaultValue={formatNumber(
-                                beam.position * across,
-                                2,
-                              )}
-                              onBlur={(e) => {
-                                const value = parseNumber(e.target.value);
-                                if (value === null || across <= 0) return;
-                                editBeam(beam.id, {
-                                  position: value / across,
-                                  removed: [],
-                                });
-                              }}
-                            />
-                          )}
-                        </td>
-                      </>
-                    )}
-                    <td className="num">
-                      {formatNumber(segment.from, 2)}〜
-                      {formatNumber(segment.to, 2)}
+                {pits.map((pit, index) => (
+                  <tr key={pit.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={picked.includes(pit.id)}
+                        onChange={() =>
+                          setPicked((current) =>
+                            current.includes(pit.id)
+                              ? current.filter((each) => each !== pit.id)
+                              : [...current, pit.id],
+                          )
+                        }
+                      />
+                    </td>
+                    <td
+                      className="symbol"
+                      onClick={() => useSymbol(pitFormulaSymbol(index))}
+                      title="クリックで計算式へ（部位で中身が変わります）"
+                    >
+                      {pit.symbol}
                     </td>
                     <td className="num">
-                      {formatNumber(segment.to - segment.from, 2)}
+                      {pit.points ? (
+                        formatNumber(pit.x, 2)
+                      ) : (
+                        <input
+                          data-half="1"
+                          className="num"
+                          defaultValue={pit.x}
+                          key={`x-${pit.id}-${pit.x}`}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              x: parseNumber(e.target.value) ?? 0,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                    <td className="num">
+                      {pit.points ? (
+                        formatNumber(pit.y, 2)
+                      ) : (
+                        <input
+                          data-half="1"
+                          className="num"
+                          defaultValue={pit.y}
+                          key={`y-${pit.id}-${pit.y}`}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              y: parseNumber(e.target.value) ?? 0,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                    <td className="num">
+                      <input
+                        data-half="1"
+                        className="num"
+                        defaultValue={pit.depth}
+                        key={`d-${pit.id}-${pit.depth}`}
+                        title="空欄は部位別入力表の天井高さにそろいます。書き換えるとそのまま（消すと天井高さに戻ります）"
+                        onBlur={(e) => {
+                          const parsed = parseNumber(e.target.value);
+                          editPit(
+                            pit.id,
+                            parsed === null
+                              ? {
+                                  depth: row.ceilingHeight ?? pit.depth,
+                                  depthManual: false,
+                                }
+                              : { depth: parsed, depthManual: true },
+                          );
+                        }}
+                      />
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          removeBeamSegment(beam.id, segment.index)
-                        }
-                      >
+                      {pit.points ? (
+                        `自由 ${pitPolygon(pit).length}角`
+                      ) : (
+                        <select
+                          value={pit.kind ?? "rect"}
+                          onChange={(e) =>
+                            changeShapes([pit.id], (one) =>
+                              setPitKind(one, e.target.value as PitKind),
+                            )
+                          }
+                        >
+                          <option value="rect">四角</option>
+                          <option value="L">Ｌ型</option>
+                          <option value="U">コ型</option>
+                        </select>
+                      )}
+                    </td>
+                    <td>
+                      {pit.points || !pit.kind ? (
+                        ""
+                      ) : pit.kind === "L" ? (
+                        <select
+                          value={pit.cutCorner ?? "br"}
+                          onChange={(e) =>
+                            editPit(pit.id, {
+                              cutCorner: e.target.value as PitCorner,
+                            })
+                          }
+                        >
+                          <option value="tl">左上</option>
+                          <option value="tr">右上</option>
+                          <option value="bl">左下</option>
+                          <option value="br">右下</option>
+                        </select>
+                      ) : (
+                        <select
+                          value={pit.cutSide ?? "bottom"}
+                          onChange={(e) =>
+                            editPit(pit.id, {
+                              cutSide: e.target.value as PitSide,
+                            })
+                          }
+                        >
+                          <option value="top">上の辺</option>
+                          <option value="bottom">下の辺</option>
+                          <option value="left">左の辺</option>
+                          <option value="right">右の辺</option>
+                        </select>
+                      )}
+                    </td>
+                    <td className="num">
+                      {pit.points || !pit.kind ? (
+                        ""
+                      ) : (
+                        <input
+                          data-half="1"
+                          className="num"
+                          key={`cw-${pit.id}-${pit.cutW ?? 0}`}
+                          defaultValue={pit.cutW ?? 0}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              cutW: parseNumber(e.target.value) ?? 0,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                    <td className="num">
+                      {pit.points || !pit.kind ? (
+                        ""
+                      ) : (
+                        <input
+                          data-half="1"
+                          className="num"
+                          key={`cd-${pit.id}-${pit.cutD ?? 0}`}
+                          defaultValue={pit.cutD ?? 0}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              cutD: parseNumber(e.target.value) ?? 0,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                    <td className="num">
+                      {pit.points || pit.kind !== "U" ? (
+                        ""
+                      ) : (
+                        <input
+                          data-half="1"
+                          className="num"
+                          title="欠きの始まり（上の辺・下の辺は左から、左の辺・右の辺は上から）"
+                          key={`ca-${pit.id}-${pit.cutAt ?? ""}`}
+                          defaultValue={pit.cutAt ?? ""}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              cutAt: parseNumber(e.target.value) ?? undefined,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                    <td>
+                      {index === 0 ? (
+                        "基準（中央）"
+                      ) : (
+                        <select
+                          value={pit.baseId ?? pits[index - 1]?.id ?? ""}
+                          onChange={(e) =>
+                            editPit(pit.id, { baseId: e.target.value })
+                          }
+                        >
+                          {pits.slice(0, index).map((base) => (
+                            <option key={base.id} value={base.id}>
+                              {base.symbol}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                    <td>
+                      {index === 0 ? (
+                        ""
+                      ) : (
+                        <select
+                          value={pit.direction}
+                          onChange={(e) =>
+                            editPit(pit.id, {
+                              direction: e.target.value as PitDirection,
+                            })
+                          }
+                        >
+                          {DIRECTIONS.map((direction) => (
+                            <option key={direction.key} value={direction.key}>
+                              {direction.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                    <td>
+                      {index === 0 ? (
+                        ""
+                      ) : pit.direction === "free" ? (
+                        <input
+                          data-half="1"
+                          className="num"
+                          key={`oy-${pit.id}-${pit.offsetY ?? 0}`}
+                          defaultValue={pit.offsetY ?? 0}
+                          title={`基準${pitWord}の上からの位置（m）`}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              offsetY: parseNumber(e.target.value) ?? 0,
+                            })
+                          }
+                        />
+                      ) : (
+                        <select
+                          value={pit.align ?? "start"}
+                          onChange={(e) =>
+                            editPit(pit.id, {
+                              align: e.target.value as PitAlign,
+                            })
+                          }
+                        >
+                          {(pit.direction === "up" || pit.direction === "down"
+                            ? ALIGNS_UPDOWN
+                            : ALIGNS_SIDE
+                          ).map((align) => (
+                            <option key={align.key} value={align.key}>
+                              {align.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                    <td className="num">
+                      {index === 0 ? (
+                        ""
+                      ) : pit.direction === "free" ? (
+                        <input
+                          data-half="1"
+                          className="num"
+                          key={`ox-${pit.id}-${pit.offsetX ?? 0}`}
+                          defaultValue={pit.offsetX ?? 0}
+                          title={`基準${pitWord}の左からの位置（m）`}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                              offsetX: parseNumber(e.target.value) ?? 0,
+                            })
+                          }
+                        />
+                      ) : (
+                        <input
+                          data-half="1"
+                          className="num"
+                          defaultValue={pit.gap}
+                          key={`g-${pit.id}-${pit.gap}`}
+                          onBlur={(e) =>
+                            editPit(pit.id, {
+                            gap: parseNumber(e.target.value) ?? DEFAULT_PIT_GAP,
+                            })
+                          }
+                        />
+                      )}
+                    </td>
+                    {PIT_LIST_QUANTITY_COLUMNS.map((column) => {
+                      const symbol = `${column.symbol}${index + 1}`;
+                      return (
+                        <td
+                          className="num quantity-symbol"
+                          key={column.field}
+                          onClick={() => useSymbol(symbol)}
+                          title={`クリックで計算式へ（${symbol}）`}
+                        >
+                        {formatNumber(quantities[index]?.[column.field] ?? 0, 2)}
+                        </td>
+                      );
+                    })}
+                    <td>
+                      {pitNotch(pit) && (
+                        <button
+                          type="button"
+                          title={`欠いた所に四角の${pitWord}を足します（囲まれる側は「すき間」欄の分だけ離します）`}
+                          onClick={() => addNotchPit(pit.id)}
+                        >
+                          □を作る
+                        </button>
+                      )}
+                      <button type="button" onClick={() => removePit(pit.id)}>
                         削除
                       </button>
                     </td>
                   </tr>
-                ));
-              })}
-            </tbody>
-          </table>
-        </section>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="section-bar beam-bar">
+              <h3>
+                梁型（置いたあとも直せます／高い梁Hで分かれた1本ずつ消せます）
+              </h3>
+            </div>
+            <table className="grid pit-beams">
+              <thead>
+                <tr>
+                  <th>{pitWord}</th>
+                  <th>向き</th>
+                  <th className="num">梁W（m）</th>
+                  <th className="num">梁H（m）</th>
+                  <th className="num">位置（m）</th>
+                  <th className="num">区間（m）</th>
+                  <th className="num">長さ（m）</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.beams.map((beam) => {
+                  const pit = pits.find((each) => each.id === beam.pitId);
+                  const across = (beam.axis === "X" ? pit?.y : pit?.x) ?? 0;
+                  const span = beam.segments.length || 1;
+                  return beam.segments.map((segment, order) => (
+                    <tr key={`${beam.id}-${segment.index}`}>
+                      {order === 0 && (
+                        <>
+                          <td rowSpan={span}>{beam.symbol}</td>
+                          <td rowSpan={span}>
+                            {beam.axis === "E" ? (
+                              "壁沿い（斜め可）"
+                            ) : (
+                              <select
+                                value={beam.axis}
+                                onChange={(e) =>
+                                  editBeam(beam.id, {
+                                    axis: e.target.value === "Y" ? "Y" : "X",
+                                    removed: [],
+                                  })
+                                }
+                              >
+                                <option value="X">X方向</option>
+                                <option value="Y">Y方向</option>
+                              </select>
+                            )}
+                          </td>
+                          <td className="num" rowSpan={span}>
+                            <input
+                              data-half="1"
+                              className="num"
+                              key={`bw-${beam.id}-${beam.width}`}
+                              defaultValue={beam.width}
+                              onBlur={(e) =>
+                                editBeam(beam.id, {
+                                  width: parseNumber(e.target.value) ?? 0.3,
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="num" rowSpan={span}>
+                            <input
+                              data-half="1"
+                              className="num"
+                              key={`bh-${beam.id}-${beam.height}`}
+                              defaultValue={beam.height}
+                              onBlur={(e) =>
+                                editBeam(beam.id, {
+                                  height: parseNumber(e.target.value) ?? 0.6,
+                                  removed: [],
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="num" rowSpan={span}>
+                            {beam.axis === "E" ? (
+                              "壁の上"
+                            ) : (
+                              <input
+                                data-half="1"
+                                className="num"
+                                key={`bp-${beam.id}-${beam.position}`}
+                                defaultValue={formatNumber(
+                                  beam.position * across,
+                                  2,
+                                )}
+                                onBlur={(e) => {
+                                  const value = parseNumber(e.target.value);
+                                  if (value === null || across <= 0) return;
+                                  editBeam(beam.id, {
+                                    position: value / across,
+                                    removed: [],
+                                  });
+                                }}
+                              />
+                            )}
+                          </td>
+                        </>
+                      )}
+                      <td className="num">
+                        {formatNumber(segment.from, 2)}〜
+                        {formatNumber(segment.to, 2)}
+                      </td>
+                      <td className="num">
+                        {formatNumber(segment.to - segment.from, 2)}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            removeBeamSegment(beam.id, segment.index)
+                          }
+                        >
+                          削除
+                        </button>
+                      </td>
+                    </tr>
+                  ));
+                })}
+              </tbody>
+            </table>
+          </section>
+
+          {pitWallsSection}
+        </div>
 
         <section className="pit-plan-area">
           <div className="section-bar">
@@ -2937,31 +3052,52 @@ export default function PitSheetPage({
           )}
           {drawing}
         </section>
-
-        <section className="pit-walls">
-          <div className="section-bar">
-            <h3>{pitWord}間（種類＝線の色）</h3>
-            <label title="表の長さをまとめる単位を選びます">
-              長さのまとめ
-              <select
-                value={wallStep}
-                onChange={(e) => setWallStep(Number(e.target.value))}
-              >
-                {PIT_LENGTH_STEPS.map((step) => (
-                  <option key={step} value={step}>
-                    {step}mmごと
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="pit-wall-tables">
-            {wallTables}
-            {walls.length > 0 && wallList}
-          </div>
-        </section>
       </div>
+
+      <div
+        className={`pit-splitter${expanded ? " hidden" : ""}`}
+        ref={splitterRef}
+        role="separator"
+        aria-orientation="horizontal"
+        title="上下にドラッグして上段の高さを変えます"
+        onPointerDown={(event) => {
+          if (expanded) return;
+          event.preventDefault();
+          upperDragRef.current = {
+            pointerId: event.pointerId,
+            startY: event.clientY,
+            startHeight: visibleUpperHeight,
+          };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const drag = upperDragRef.current;
+          if (!drag || drag.pointerId !== event.pointerId) return;
+          setUpperHeight(
+            clampPitUpperHeight(
+              drag.startHeight + event.clientY - drag.startY,
+              upperHeightMax,
+            ),
+          );
+        }}
+        onPointerUp={(event) => {
+          const drag = upperDragRef.current;
+          if (!drag || drag.pointerId !== event.pointerId) return;
+          const next = clampPitUpperHeight(
+            drag.startHeight + event.clientY - drag.startY,
+            upperHeightMax,
+          );
+          setUpperHeight(next);
+          window.localStorage.setItem(PIT_UPPER_HEIGHT_KEY, String(next));
+          upperDragRef.current = null;
+        }}
+        onPointerCancel={(event) => {
+          const drag = upperDragRef.current;
+          if (!drag || drag.pointerId !== event.pointerId) return;
+          setUpperHeight(drag.startHeight);
+          upperDragRef.current = null;
+        }}
+      />
 
       {showTrace && !printMode && (
         <RoomTracePanel
@@ -3120,7 +3256,7 @@ export default function PitSheetPage({
         saveSheet={save}
       />
 
-      <p className="hint">
+      <p className="hint" ref={hintRef}>
         Ｌ型・コ型は表の「形」で選び、欠く所（Ｌ型＝角／コ型＝辺）と欠きX・欠きY（コ型は欠き位置も）を入れるだけで作れます。
         こまかく直したいときだけ「○
         形を直す」を押して、図の○角を選んで↑↓→←で動かします（辺をクリックすると角が増えます）。角を動かすと「形」は自由になります（「□

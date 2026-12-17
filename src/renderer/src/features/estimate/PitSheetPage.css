@@ -1,24 +1,41 @@
 .pit-upper {
+  flex: 0 0 auto;
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
-  /* 表が増えても図や表を縮めない（入りきらない分は欄ごとにスクロール） */
-  grid-auto-rows: min-content;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   padding: 8px;
-  align-items: start;
-  /* 上段の高さを決めて、下段の計算表を必ず見えるようにする（部屋計算書と同じ） */
-  max-height: 50vh;
+  align-items: stretch;
   min-height: 0;
-  overflow-x: auto;
+  overflow: hidden;
 }
 
-.pit-upper > section,
-.pit-upper > .pit-plan-area {
+.pit-upper > .pit-plan-area,
+.pit-upper > .pit-side {
+  min-width: 0;
   min-height: 0;
+}
+
+.pit-upper > .pit-plan-area {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.pit-upper > .pit-side {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  grid-row: 1;
+  gap: 8px;
+  height: 100%;
   overflow: auto;
 }
 
-.pit-upper > section > .section-bar {
+.pit-upper .pit-side > section {
+  flex: 0 0 auto;
+}
+
+.pit-upper .pit-side > section > .section-bar {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -26,12 +43,15 @@
 }
 
 .pit-upper .pit-plan-area {
-  order: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
 }
 
-.pit-upper .pit-list {
-  order: 2;
-  overflow-x: auto;
+.pit-upper .pit-plan-area > :not(.pit-drawing) {
+  flex: 0 0 auto;
 }
 
 .pit-list table.grid {
@@ -82,6 +102,12 @@
   min-height: 220px;
 }
 
+.pit-upper .pit-drawing {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+}
+
 .pit-drawing .empty {
   margin: 0;
   padding: 24px;
@@ -92,6 +118,13 @@
 .pit-plan {
   width: 100%;
   height: 320px;
+}
+
+.pit-upper .pit-plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .pit-plan .pit-rect {
@@ -288,8 +321,7 @@
 }
 
 /* 大きく開いている間は表を隠して、図だけを大きく出す */
-.pit-upper.expanded > .pit-list,
-.pit-upper.expanded > .pit-walls {
+.pit-upper.expanded > .pit-side {
   display: none;
 }
 
@@ -333,12 +365,6 @@
 }
 
 /* ピット表の下に、同じ幅で置く */
-.pit-upper .pit-walls {
-  order: 3;
-  grid-column: 2;
-  overflow-x: auto;
-}
-
 .pit-walls table.grid.pit-wall-tally {
   width: 100%;
 }
@@ -423,11 +449,27 @@
   min-height: 180px;
 }
 
-/* 梁型入力中に出す小窓（方向・梁Ｗ・梁Ｈ） */
-.pit-upper .pit-plan-area {
-  position: relative;
+.pit-splitter {
+  flex: 0 0 6px;
+  height: 6px;
+  margin: 0 8px;
+  border-top: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  background: #f8fafc;
+  cursor: row-resize;
+  touch-action: none;
 }
 
+.pit-splitter:hover {
+  border-color: #64748b;
+  background: #e2e8f0;
+}
+
+.pit-splitter.hidden {
+  display: none;
+}
+
+/* 梁型入力中に出す小窓（方向・梁Ｗ・梁Ｈ） */
 .pit-beam-popup {
   position: absolute;
   top: 30px;
