@@ -2775,7 +2775,7 @@ export default function RoomCalcSheet({
                           </td>
                           <td className="id">
                             <PickInput
-                          popupSide="right"
+                              popupSide="right"
                               popupAnchorCol={5}
                               row={gridRow}
                               col={4}
