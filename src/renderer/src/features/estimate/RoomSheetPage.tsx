@@ -820,6 +820,12 @@ export default function RoomSheetPage({
   } | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const promptInputRef = useRef<HTMLInputElement | null>(null);
+  const promptAlongRef = useRef<HTMLInputElement | null>(null);
+  const promptOffsetRef = useRef<HTMLInputElement | null>(null);
+  const promptEdgeKindRef = useRef<HTMLSelectElement | null>(null);
+  const promptOkRef = useRef<HTMLButtonElement | null>(null);
+  const promptCancelRef = useRef<HTMLButtonElement | null>(null);
+  const pickerOpenedRef = useRef(false);
   const promptBoxRef = useRef<HTMLDivElement | null>(null);
   /** 図の実寸（寸法文字を表と同じ大きさで出すために測る） */
   const [canvasSize, setCanvasSize] = useState(200);
@@ -2841,6 +2847,119 @@ export default function RoomSheetPage({
       return;
     }
     addNotch(across, along, prompt.edgeKind, offset);
+  };
+
+  const promptFocusableElements = (): HTMLElement[] => {
+    const fields: (HTMLElement | null)[] =
+      prompt === null
+        ? []
+        : prompt.kind === "split" || prompt.kind === "scale"
+          ? [promptInputRef.current]
+          : [
+              promptInputRef.current,
+              promptAlongRef.current,
+              ...(prompt.kind === "notch" ? [promptOffsetRef.current] : []),
+              ...(prompt.kind !== "rect" ? [promptEdgeKindRef.current] : []),
+            ];
+    return [...fields, promptOkRef.current, promptCancelRef.current].filter(
+      (element): element is HTMLElement => element !== null,
+    );
+  };
+
+  const handlePromptKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === "Escape") {
+      setPrompt(null);
+      return;
+    }
+    if (
+      e.nativeEvent.isComposing ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey ||
+      (e.key.startsWith("Arrow") && e.shiftKey)
+    ) {
+      if (e.key.startsWith("Arrow") && e.target instanceof HTMLButtonElement)
+        e.stopPropagation();
+      return;
+    }
+
+    const elements = promptFocusableElements();
+    const currentIndex = elements.indexOf(e.target as HTMLElement);
+    if (currentIndex < 0) return;
+    const moveFocus = (offset: number): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      elements[currentIndex + offset]?.focus();
+    };
+
+    if (e.target instanceof HTMLInputElement) {
+      if (e.key === "Enter") {
+        moveFocus(1);
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        moveFocus(1);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        moveFocus(-1);
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const input = e.target;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const fullSelection =
+          start === 0 && end === input.value.length && input.value.length > 0;
+        const atStart = start === 0 && end === 0;
+        const atEnd =
+          start === input.value.length && end === input.value.length;
+        if (e.key === "ArrowLeft" && (atStart || fullSelection)) {
+          moveFocus(-1);
+          return;
+        }
+        if (e.key === "ArrowRight" && (atEnd || fullSelection)) {
+          moveFocus(1);
+        }
+      }
+      return;
+    }
+
+    if (e.target instanceof HTMLSelectElement) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!pickerOpenedRef.current) {
+          try {
+            e.target.showPicker();
+          } catch {}
+          pickerOpenedRef.current = true;
+        } else {
+          elements[currentIndex + 1]?.focus();
+        }
+        return;
+      }
+      if (
+        !pickerOpenedRef.current &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight")
+      ) {
+        moveFocus(e.key === "ArrowLeft" ? -1 : 1);
+      }
+      return;
+    }
+
+    if (e.target instanceof HTMLButtonElement && e.key.startsWith("Arrow")) {
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        moveFocus(-1);
+        return;
+      }
+      if (e.key === "ArrowRight" && e.target === promptOkRef.current) {
+        moveFocus(1);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    }
   };
 
   /**
@@ -5796,9 +5915,7 @@ export default function RoomSheetPage({
                 input.select();
               }
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setPrompt(null);
-            }}
+            onKeyDown={handlePromptKeyDown}
           >
             <div className="section-bar">
               <span>{PROMPT_TITLE[prompt.kind]}</span>
@@ -5817,7 +5934,6 @@ export default function RoomSheetPage({
                     onChange={(e) =>
                       setPrompt({ ...prompt, first: e.target.value })
                     }
-                    onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
                   />
                   <span className="hint">
                     （辺の長さ {formatNumber(prompt.span, 2)}）
@@ -5836,7 +5952,6 @@ export default function RoomSheetPage({
                     onChange={(e) =>
                       setPrompt({ ...prompt, value: e.target.value })
                     }
-                    onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
                   />
                   <span className="hint">
                     （いま {formatNumber(prompt.current, 2)}
@@ -5857,20 +5972,19 @@ export default function RoomSheetPage({
                       onChange={(e) =>
                         setPrompt({ ...prompt, across: e.target.value })
                       }
-                      onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
                     />
                   </label>
                   <label>
                     縦
                     <input
                       className="num"
+                      ref={promptAlongRef}
                       onFocus={(e) => e.currentTarget.select()}
                       onMouseDown={selectWholeOnFirstClick}
                       value={prompt.along}
                       onChange={(e) =>
                         setPrompt({ ...prompt, along: e.target.value })
                       }
-                      onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
                     />
                   </label>
                   {prompt.kind === "notch" && (
@@ -5878,6 +5992,7 @@ export default function RoomSheetPage({
                       位置
                       <input
                         className="num"
+                        ref={promptOffsetRef}
                         placeholder="中央"
                         onFocus={(e) => e.currentTarget.select()}
                         onMouseDown={selectWholeOnFirstClick}
@@ -5885,7 +6000,6 @@ export default function RoomSheetPage({
                         onChange={(e) =>
                           setPrompt({ ...prompt, offset: e.target.value })
                         }
-                        onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
                       />
                       <span className="hint">
                         （辺のはじからの寸法。空欄は中央）
@@ -5896,13 +6010,16 @@ export default function RoomSheetPage({
                     <label>
                       種別
                       <select
+                        ref={promptEdgeKindRef}
                         value={prompt.edgeKind}
+                        onFocus={() => {
+                          pickerOpenedRef.current = false;
+                        }}
                         onChange={(e) => {
                           const edgeKind = e.target.value as EdgeKind;
                           setPromptEdgeKind(edgeKind);
                           setPrompt({ ...prompt, edgeKind });
                         }}
-                        onKeyDown={(e) => e.key === "Enter" && submitPrompt()}
                       >
                         {(Object.keys(KIND_LABEL) as EdgeKind[]).map((key) => (
                           <option key={key} value={key}>
@@ -5915,10 +6032,14 @@ export default function RoomSheetPage({
                   )}
                 </>
               )}
-              <button type="button" onClick={submitPrompt}>
+              <button type="button" ref={promptOkRef} onClick={submitPrompt}>
                 OK
               </button>
-              <button type="button" onClick={() => setPrompt(null)}>
+              <button
+                type="button"
+                ref={promptCancelRef}
+                onClick={() => setPrompt(null)}
+              >
                 取消
               </button>
             </div>
