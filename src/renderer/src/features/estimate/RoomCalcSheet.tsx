@@ -31,6 +31,7 @@ import {
   commentSet,
   displayQuantity,
   displayedValue,
+  duplicatedBSymbols,
   evaluateCalcSheet,
   insertSetBefore,
   isCommentSet,
@@ -57,6 +58,7 @@ import {
 } from "../../../../core/room/calcSheet";
 import { lowerTemplateFrom } from "../../../../core/room/lowerTemplate";
 import {
+  copiedSymbol,
   duplicateDetail,
   duplicateLine,
   duplicateSet,
@@ -69,6 +71,8 @@ import {
   pasteSheet,
   rowsAsTsv,
   rowsToSets,
+  symbolForPastedSet,
+  withSetSymbol,
   type CopiedBanner,
   type CopiedPart,
 } from "../../../../core/room/calcClipboard";
@@ -200,10 +204,7 @@ function focusInput(input: HTMLInputElement): void {
 
 /** 記号はセットに1つ。先頭の計算式行に持たせ、他の行からは消す */
 function setBSymbol(set: CalcSet, symbol: string): CalcSet["lines"] {
-  return set.lines.map((line, index) => ({
-    ...line,
-    bSymbol: index === 0 ? symbol : "",
-  }));
+  return withSetSymbol(set.lines, symbol);
 }
 
 /** 計算表の列（画像の並び。列幅はドラッグで変えられ、全物件で共通に使う） */
@@ -689,6 +690,7 @@ export default function RoomCalcSheet({
   );
 
   const used = useMemo(() => usedBSymbols(sets), [sets]);
+  const duplicateSymbols = useMemo(() => duplicatedBSymbols(sets), [sets]);
 
   // 保存済みのデータで明細に対して計算式行が足りない場合に足す
   useEffect(() => {
@@ -1355,13 +1357,17 @@ export default function RoomCalcSheet({
       return;
     }
     const line = currentSet.lines[focus.index] ?? calcLine();
+    const copiedLines = withSetSymbol(
+      [line],
+      focus.index === 0 ? copiedSymbol(currentSet.lines) : "",
+    );
     const text = rowsAsTsv([currentDetail], [line]);
     writeClipboard(text);
     setCalcClip({
       kind: "rows",
       text,
       details: [currentDetail],
-      lines: [line],
+      lines: copiedLines,
       // 写し元のセットの部位（一番左）も一緒に持っていく
       partNumber: currentSet.partNumber,
       partName: currentSet.partName,
@@ -1459,7 +1465,13 @@ export default function RoomCalcSheet({
         lastSetId = row.setId;
       }
       details.push(set.details[row.index] ?? calcDetail());
-      lines.push(set.lines[row.index] ?? calcLine());
+      const line = set.lines[row.index] ?? calcLine();
+      lines.push(
+        withSetSymbol(
+          [line],
+          row.index === 0 ? copiedSymbol(set.lines) : "",
+        )[0] ?? line,
+      );
     });
     const source = sets.find(
       (item) =>
@@ -1574,10 +1586,17 @@ export default function RoomCalcSheet({
           at >= 0 &&
           bannerAt < 0 &&
           !isCommentSet(sets[at])
-        )
+        ) {
           // 上書きしても、そのセットに付いている※行は残す
-          next[at] = { ...created, banner: sets[at].banner ?? null };
-        else next.splice(at < 0 ? next.length : at, 0, created);
+          next[at] = {
+            ...created,
+            banner: sets[at].banner ?? null,
+            lines: withSetSymbol(
+              created.lines,
+              symbolForPastedSet(created.lines, sets[at].lines),
+            ),
+          };
+        } else next.splice(at < 0 ? next.length : at, 0, created);
         commitWithAutoEstimateDisplay(next);
         onFocus({ setId: created.id, area: "detail", index: 0 });
         onMessage(
@@ -1654,7 +1673,10 @@ export default function RoomCalcSheet({
           partNumber: clip.kind === "rows" ? clip.partNumber : null,
           partName: clip.kind === "rows" ? clip.partName : "",
           details: copiedDetails,
-          lines: fillLines(copiedDetails, copiedLines),
+          lines: withSetSymbol(
+            fillLines(copiedDetails, copiedLines),
+            copiedSymbol(copiedLines),
+          ),
         };
         const next = [...sets];
         next.splice(bannerAt, 0, created);
@@ -1770,7 +1792,10 @@ export default function RoomCalcSheet({
         const adjustedDetails = adjusted?.details ?? details;
         updateSet(currentSet.id, {
           details: adjustedDetails,
-          lines: fillLines(adjustedDetails, lines),
+          lines: withSetSymbol(
+            fillLines(adjustedDetails, lines),
+            symbolForPastedSet(copiedLines, currentSet.lines),
+          ),
           ...(clip.kind === "rows" && emptyPart
             ? { partNumber: clip.partNumber, partName: clip.partName }
             : {}),
@@ -2501,6 +2526,9 @@ export default function RoomCalcSheet({
             // 記号は行ごとではなくセット全体で1つ（先頭の計算式行に持たせる）
             const setSymbol =
               set.lines.find((row) => row.bSymbol.trim() !== "")?.bSymbol ?? "";
+            const duplicateSymbol = duplicateSymbols.has(
+              setSymbol.trim().toUpperCase(),
+            );
             const setTotal = result.setTotals.get(set.id) ?? null;
             return (
               <tbody key={set.id} className="set">
@@ -2747,7 +2775,7 @@ export default function RoomCalcSheet({
                           </td>
                           <td className="id">
                             <PickInput
-                              popupSide="right"
+                          popupSide="right"
                               popupAnchorCol={5}
                               row={gridRow}
                               col={4}
@@ -2884,7 +2912,7 @@ export default function RoomCalcSheet({
                           </td>
                           <td className="unit">
                             <PickInput
-                          popupSide="right"
+                              popupSide="right"
                               row={gridRow}
                               col={9}
                               entries={unitEntries}
@@ -3028,13 +3056,16 @@ export default function RoomCalcSheet({
                         <td className="empty" colSpan={5} />
                       )}
                       {rowIndex === 0 && (
-                        <td className="bsym" rowSpan={rowCount}>
+                        <td
+                          className={`bsym${duplicateSymbol ? " duplicate" : ""}`}
+                          rowSpan={rowCount}
+                        >
                           <input
                             data-row={gridRow}
                             data-col={17}
                             data-rowspan={rowCount}
                             value={setSymbol}
-                            title="このセットの累計を他のセットで使うための記号（B1〜B99。セットに1つ）"
+                            title={`このセットの累計を他のセットで使うための記号（B1〜B99。セットに1つ）${duplicateSymbol ? "（同じ記号が2つあります）" : ""}`}
                             onChange={(e) => {
                               const symbol = e.target.value
                                 .trim()

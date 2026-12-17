@@ -15,6 +15,7 @@ import {
   commentSet,
   detachBanners,
   displayQuantity,
+  duplicatedBSymbols,
   evaluateCalcSheet,
   insertSetBefore,
   isCommentSet,
@@ -161,6 +162,58 @@ describe("下段セット明細計算表", () => {
     const result = evaluateCalcSheet([second, first], {});
     expect(result.lines.get(second.lines[0].id)?.text).toBe("12.00");
     expect(nextBSymbol([first, second])).toBe("B2");
+  });
+
+  it("重複したB記号を持つ行と参照する行にエラーを出し、後の累計を使う", () => {
+    const first = sheet([["2", ""]]);
+    first.lines[0].bSymbol = "B1";
+    const later = sheet([["3", ""]], "壁");
+    later.lines[0].bSymbol = "b1";
+    const reference = sheet([["B1*2", ""]], "天井");
+
+    const result = evaluateCalcSheet([first, later, reference], {});
+    const message = "記号 B1 が2つあります";
+
+    expect(duplicatedBSymbols([first, later, reference])).toEqual(
+      new Set(["B1"]),
+    );
+    expect(result.lines.get(first.lines[0].id)?.error).toBe(message);
+    expect(result.lines.get(later.lines[0].id)?.error).toBe(message);
+    expect(result.lines.get(reference.lines[0].id)?.error).toBe(message);
+    expect(result.lines.get(reference.lines[0].id)?.text).toBe("6.00");
+    expect(result.errors.map((error) => error.message)).toEqual([
+      message,
+      message,
+      message,
+    ]);
+  });
+
+  it("記号が重複していない場合はエラーにしない", () => {
+    const first = sheet([["2", ""]]);
+    first.lines[0].bSymbol = "B1";
+    const reference = sheet([["B1*2", ""]], "壁");
+
+    const result = evaluateCalcSheet([first, reference], {});
+
+    expect(duplicatedBSymbols([first, reference])).toEqual(new Set());
+    expect(result.errors).toHaveLength(0);
+    expect(result.lines.get(reference.lines[0].id)?.text).toBe("4.00");
+  });
+
+  it("重複記号があっても計算式の構文エラーを保つ", () => {
+    const invalid = sheet([["1*", ""]]);
+    invalid.lines[0].bSymbol = "B1";
+    const duplicate = sheet([["2", ""]], "壁");
+    duplicate.lines[0].bSymbol = "B1";
+
+    const result = evaluateCalcSheet([invalid, duplicate], {});
+
+    expect(result.lines.get(invalid.lines[0].id)?.error).toBe(
+      "計算式が正しくありません",
+    );
+    expect(result.lines.get(duplicate.lines[0].id)?.error).toBe(
+      "記号 B1 が2つあります",
+    );
   });
 
   it("B記号が循環している場合はエラーにする", () => {

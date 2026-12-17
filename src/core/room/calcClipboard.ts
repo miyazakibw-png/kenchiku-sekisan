@@ -148,6 +148,27 @@ export function fillLines(
   return next;
 }
 
+/** セットの記号Ｂを先頭行だけに置く */
+export function withSetSymbol(lines: CalcLine[], symbol: string): CalcLine[] {
+  return lines.map((line, index) => ({
+    ...line,
+    bSymbol: index === 0 ? symbol : "",
+  }));
+}
+
+/** コピーした行・セットに含まれる記号Ｂを返す */
+export function copiedSymbol(lines: CalcLine[]): string {
+  return lines.find((line) => line.bSymbol.trim() !== "")?.bSymbol.trim() ?? "";
+}
+
+/** コピーに記号Ｂがあれば優先し、無ければ貼り先の記号Ｂを残す */
+export function symbolForPastedSet(
+  copiedLines: CalcLine[],
+  targetLines: CalcLine[],
+): string {
+  return copiedSymbol(copiedLines) || copiedSymbol(targetLines);
+}
+
 /**
  * 画面の列の並び（左から）。カーソルのある列から貼り付けるときに使う。
  * null の列は貼り付けても入らない（計算で出る欄・記号）。
@@ -542,12 +563,13 @@ export function rowsToSets(
     if (to <= from) return;
     const chunk = details.slice(from, to);
     const part = partAt.get(from);
+    const setLines = padLines(chunk, lines.slice(from, to));
     created.push({
       ...calcSet(0),
       partNumber: part?.partNumber ?? null,
       partName: part?.partName ?? "",
       details: chunk,
-      lines: padLines(chunk, lines.slice(from, to)),
+      lines: withSetSymbol(setLines, copiedSymbol(setLines)),
     });
     from = to;
   };
@@ -572,13 +594,13 @@ export function duplicateDetail(detail: CalcDetail): CalcDetail {
   return calcDetail(rest);
 }
 
-/** 計算式行を写す（IDは新しくし、記号Ｂは重複しないよう外す） */
+/** 計算式行を写す（IDは新しくする） */
 export function duplicateLine(line: CalcLine): CalcLine {
   const { id: _id, ...rest } = line;
-  return calcLine({ ...rest, bSymbol: "" });
+  return calcLine(rest);
 }
 
-/** セットを写す（セットIDと行IDを新しくし、記号Ｂは重複しないよう外す） */
+/** セットを写す（セットIDと行IDを新しくする） */
 export function duplicateSet(set: CalcSet): CalcSet {
   const created = calcSet(0);
   return {
@@ -587,9 +609,6 @@ export function duplicateSet(set: CalcSet): CalcSet {
     partName: set.partName,
     banner: set.banner ? { ...set.banner } : null,
     details: set.details.map(duplicateDetail),
-    lines: set.lines.map((line) => {
-      const { id: _id, ...rest } = line;
-      return calcLine({ ...rest, bSymbol: "" });
-    }),
+    lines: set.lines.map(duplicateLine),
   };
 }

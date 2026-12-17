@@ -209,6 +209,11 @@
   vertical-align: middle;
 }
 
+.room-calc-sheet .bsym.duplicate {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
 .room-calc-sheet .bsym .cell {
   display: flex;
 }

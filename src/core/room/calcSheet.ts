@@ -854,14 +854,38 @@ export interface CalcSheetResult {
 
 const SYMBOL_PATTERN = /<[^<>]+>|[A-Za-z][A-Za-z0-9]*/g;
 
+function symbolsInFormula(formula: string): string[] {
+  return normalizeFormula(formula).match(SYMBOL_PATTERN) ?? [];
+}
+
 /** 式の中で値が分からない記号を探す */
 function unknownSymbols(
   formula: string,
   variables: Record<string, number>,
 ): string[] {
-  const text = normalizeFormula(formula);
-  const found = text.match(SYMBOL_PATTERN) ?? [];
-  return found.filter((name) => !(name in variables));
+  return symbolsInFormula(formula).filter((name) => !(name in variables));
+}
+
+function firstSetBSymbol(set: CalcSet): string {
+  return (
+    set.lines
+      .find((line) => line.bSymbol.trim() !== "")
+      ?.bSymbol.trim()
+      .toUpperCase() ?? ""
+  );
+}
+
+/** 複数のセットで使われているＢ記号 */
+export function duplicatedBSymbols(sets: CalcSet[]): Set<string> {
+  const counts = new Map<string, number>();
+  sets.forEach((set) => {
+    if (isCommentSet(set)) return;
+    const symbol = firstSetBSymbol(set);
+    if (symbol !== "") counts.set(symbol, (counts.get(symbol) ?? 0) + 1);
+  });
+  return new Set(
+    [...counts].filter(([, count]) => count > 1).map(([symbol]) => symbol),
+  );
 }
 
 /**
@@ -877,6 +901,7 @@ export function evaluateCalcSheet(
   const bValues: Record<string, number> = {};
   const pending = new Set(sets.map((set) => set.id));
   const setTotals = new Map<string, number>();
+  const duplicatedSymbols = duplicatedBSymbols(sets);
   /** 計算式から参照できるB記号（他のセットの累計）。定義されているBは後で解けることがある */
   const definedB = usedBSymbols(sets);
 
@@ -961,13 +986,24 @@ export function evaluateCalcSheet(
   sets.forEach((set) => {
     const results = lastResults.get(set.id) ?? [];
     set.lines.forEach((line, index) => {
-      const result = results[index] ?? {
+      let result = results[index] ?? {
         value: null,
         text: "",
         total: null,
         totalText: "",
         error: "",
       };
+      const symbol = line.bSymbol.trim().toUpperCase();
+      const referencedSymbol = [
+        ...symbolsInFormula(line.formulaA),
+        ...symbolsInFormula(line.formulaB),
+      ].find((name) => duplicatedSymbols.has(name));
+      const duplicateSymbol = duplicatedSymbols.has(symbol)
+        ? symbol
+        : referencedSymbol;
+      if (result.error === "" && duplicateSymbol) {
+        result = { ...result, error: `記号 ${duplicateSymbol} が2つあります` };
+      }
       lines.set(line.id, result);
       if (result.error !== "")
         errors.push({ setId: set.id, lineId: line.id, message: result.error });

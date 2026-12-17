@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cellsAsTsv,
+  copiedSymbol,
   detailAsTsv,
   duplicateDetail,
   duplicateLine,
@@ -15,6 +16,8 @@ import {
   pasteSheet,
   rowsToSets,
   setAsTsv,
+  symbolForPastedSet,
+  withSetSymbol,
 } from "../../src/core/room/calcClipboard";
 import {
   calcDetail,
@@ -140,7 +143,18 @@ describe("セット明細計算表のコピー・貼り付け", () => {
     const copied = duplicateLine(lines[0]);
     expect(copied.id).not.toBe(lines[0].id);
     expect(copied.formulaA).toBe("3*4");
-    expect(duplicateLine(calcLine({ bSymbol: "B1" })).bSymbol).toBe("");
+    expect(duplicateLine(calcLine({ bSymbol: "B1" })).bSymbol).toBe("B1");
+  });
+
+  it("コピー記号を先頭行だけに置き、貼り付け時は記号を引き継ぐ", () => {
+    const lines = [calcLine({ bSymbol: "  B1 " }), calcLine({ bSymbol: "B2" })];
+    expect(copiedSymbol(lines)).toBe("B1");
+    expect(withSetSymbol(lines, "B3").map((line) => line.bSymbol)).toEqual([
+      "B3",
+      "",
+    ]);
+    expect(symbolForPastedSet([calcLine()], lines)).toBe("B1");
+    expect(symbolForPastedSet([calcLine({ bSymbol: "B4" })], lines)).toBe("B4");
   });
 
   it("コピーした行を明細欄へ貼り直しても列がずれない", () => {
@@ -182,7 +196,7 @@ describe("セット明細計算表のコピー・貼り付け", () => {
     expect(pasted.lines[0].formulaA).toBe("残す");
   });
 
-  it("写した明細・セットは新しいIDを持ち、記号Ｂは引き継がない", () => {
+  it("写した明細・セットは新しいIDを持ち、記号Ｂは引き継ぐ", () => {
     const detail = calcDetail({ name: "シート" });
     const copied = duplicateDetail(detail);
     expect(copied.id).not.toBe(detail.id);
@@ -197,7 +211,7 @@ describe("セット明細計算表のコピー・貼り付け", () => {
     expect(copiedSet.partName).toBe("床");
     expect(copiedSet.details[0].id).not.toBe(detail.id);
     expect(copiedSet.lines[0].formulaA).toBe("3*4");
-    expect(copiedSet.lines[0].bSymbol).toBe("");
+    expect(copiedSet.lines[0].bSymbol).toBe("B1");
   });
 });
 
@@ -315,6 +329,29 @@ describe("カーソルのある列から貼り付ける", () => {
     expect(sets[1].details).toHaveLength(1);
     expect(sets[1].partNumber).toBe(2);
     expect(sets[1].partName).toBe("軸組");
+  });
+
+  it("各コピーセットは先頭行の記号Ｂだけを引き継ぐ", () => {
+    const details = Array.from({ length: 4 }, () => calcDetail());
+    const lines = [
+      calcLine({ bSymbol: "B1" }),
+      calcLine({ bSymbol: "B9" }),
+      calcLine({ bSymbol: "B2" }),
+      calcLine(),
+    ];
+    const sets = rowsToSets(
+      details,
+      lines,
+      [],
+      [
+        { at: 0, partNumber: 1, partName: "壁" },
+        { at: 2, partNumber: 2, partName: "軸組" },
+      ],
+    );
+    expect(sets.map((set) => set.lines.map((line) => line.bSymbol))).toEqual([
+      ["B1", ""],
+      ["B2", ""],
+    ]);
   });
 
   it("部位合計の列を含んでいても、その列は飛ばして右へ入る", () => {
