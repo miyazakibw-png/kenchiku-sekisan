@@ -1,4 +1,8 @@
-import { useEffect, useRef } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 /**
@@ -9,6 +13,41 @@ import { createRoot, type Root } from "react-dom/client";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
+function moveDialogButtonFocus(
+  event: ReactKeyboardEvent<HTMLDivElement>,
+  container: HTMLDivElement | null,
+): void {
+  const direction =
+    event.key === "ArrowRight" || event.key === "ArrowDown"
+      ? 1
+      : event.key === "ArrowLeft" || event.key === "ArrowUp"
+        ? -1
+        : 0;
+  if (direction === 0) return;
+  if (
+    event.nativeEvent.isComposing ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey
+  ) {
+    event.stopPropagation();
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+
+  const buttons = Array.from(container?.querySelectorAll("button") ?? []);
+  if (buttons.length === 0) return;
+  const activeIndex = buttons.indexOf(
+    document.activeElement as HTMLButtonElement,
+  );
+  if (activeIndex < 0) {
+    buttons[0].focus();
+    return;
+  }
+  buttons[activeIndex + direction]?.focus();
+}
+
 function AskBox(props: {
   message: string;
   confirmText: string;
@@ -16,6 +55,7 @@ function AskBox(props: {
   onAnswer: (answer: boolean) => void;
 }): JSX.Element {
   const okRef = useRef<HTMLButtonElement>(null);
+  const buttonsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     okRef.current?.focus();
@@ -25,12 +65,16 @@ function AskBox(props: {
     <div
       className="ask-backdrop"
       onKeyDown={(event) => {
-        if (event.key === "Escape") props.onAnswer(false);
+        if (event.key === "Escape") {
+          props.onAnswer(false);
+          return;
+        }
+        moveDialogButtonFocus(event, buttonsRef.current);
       }}
     >
       <div className="ask-box" role="dialog" aria-modal="true">
         <div className="ask-message">{props.message}</div>
-        <div className="ask-buttons">
+        <div className="ask-buttons" ref={buttonsRef}>
           <button
             type="button"
             ref={okRef}
@@ -86,6 +130,7 @@ function PickBox(props: {
   onAnswer: (answer: number) => void;
 }): JSX.Element {
   const firstRef = useRef<HTMLButtonElement>(null);
+  const buttonsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     firstRef.current?.focus();
@@ -95,12 +140,16 @@ function PickBox(props: {
     <div
       className="ask-backdrop"
       onKeyDown={(event) => {
-        if (event.key === "Escape") props.onAnswer(-1);
+        if (event.key === "Escape") {
+          props.onAnswer(-1);
+          return;
+        }
+        moveDialogButtonFocus(event, buttonsRef.current);
       }}
     >
       <div className="ask-box" role="dialog" aria-modal="true">
         <div className="ask-message">{props.message}</div>
-        <div className="ask-buttons">
+        <div className="ask-buttons" ref={buttonsRef}>
           {props.choices.map((choice, index) => (
             <button
               key={choice}
