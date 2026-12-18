@@ -2328,6 +2328,31 @@ export default function RoomSheetPage({
     ]);
   }, []);
 
+  const commitRoomFittingSymbol = (
+    item: RoomSheetFitting,
+    text: string,
+  ): void => {
+    const symbol = text.trim();
+    const resetMultiplier = symbol !== "" && symbol !== item.symbol;
+    setRoomFittings((current) =>
+      current.map((each) =>
+        each.id !== item.id
+          ? each
+          : symbol !== "" && symbol !== each.symbol
+            ? { ...each, symbol, multiplier: 1 }
+            : { ...each, symbol },
+      ),
+    );
+    if (resetMultiplier) {
+      setFittingCountText((current) => {
+        if (!(item.id in current)) return current;
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
+    }
+  };
+
   const insertRoomFittingAbove = useCallback((index: number): void => {
     const inserted = {
       id: newRoomFittingId(),
@@ -4981,13 +5006,7 @@ export default function RoomSheetPage({
                           onFocus={(e) => e.currentTarget.select()}
                           defaultValue={item.symbol}
                           onBlur={(e) =>
-                            setRoomFittings((current) =>
-                              current.map((each) =>
-                                each.id === item.id
-                                  ? { ...each, symbol: e.target.value.trim() }
-                                  : each,
-                              ),
-                            )
+                            commitRoomFittingSymbol(item, e.target.value)
                           }
                         />
                       ) : (
@@ -5002,13 +5021,7 @@ export default function RoomSheetPage({
                           value={item.symbol}
                           commitOnBlur
                           onCommit={(text) =>
-                            setRoomFittings((current) =>
-                              current.map((each) =>
-                                each.id === item.id
-                                  ? { ...each, symbol: text.trim() }
-                                  : each,
-                              ),
-                            )
+                            commitRoomFittingSymbol(item, text)
                           }
                         />
                       )}
