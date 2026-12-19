@@ -4976,6 +4976,14 @@ export default function RoomSheetPage({
         <table className="grid">
           <thead>
             <tr>
+              {!printMode && (
+                <th
+                  className="curve-wall"
+                  title="曲面壁（RWA・RHL）から差し引く"
+                >
+                  R壁
+                </th>
+              )}
               <th className="symbol">記号</th>
               <th className="num">数</th>
               <th className="num">W</th>
@@ -4997,56 +5005,49 @@ export default function RoomSheetPage({
               const unknown = item.symbol.trim() !== "" && master === undefined;
               return (
                 <tr key={item.id} className={unknown ? "unknown" : ""}>
+                  {!printMode && (
+                    <td className="curve-wall">
+                      <input
+                        type="checkbox"
+                        title="曲面壁（RWA・RHL）から差し引く"
+                        checked={item.curveWall === true}
+                        onChange={(e) =>
+                          setRoomFittings((current) =>
+                            current.map((each) =>
+                              each.id === item.id
+                                ? { ...each, curveWall: e.target.checked }
+                                : each,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
+                  )}
                   <td className="symbol">
-                    <div className={printMode ? undefined : "with-curve-wall"}>
-                      {printMode ? (
-                        <input
-                          data-room-fitting-id={item.id}
-                          onMouseDown={selectWholeOnFirstClick}
-                          onFocus={(e) => e.currentTarget.select()}
-                          defaultValue={item.symbol}
-                          onBlur={(e) =>
-                            commitRoomFittingSymbol(item, e.target.value)
-                          }
-                        />
-                      ) : (
-                        <PickInput
-                          entries={fittingPickOptions}
-                          halfWidth
-                          popupBesideInput
-                          popupColumns={FITTING_PICK_COLUMNS}
-                          dataAttrs={{
-                            "data-room-fitting-id": String(item.id),
-                          }}
-                          value={item.symbol}
-                          commitOnBlur
-                          onCommit={(text) =>
-                            commitRoomFittingSymbol(item, text)
-                          }
-                        />
-                      )}
-                      {!printMode && (
-                        <label
-                          className="curve-wall"
-                          title="曲面壁（RWA・RHL）から差し引く"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={item.curveWall === true}
-                            onChange={(e) =>
-                              setRoomFittings((current) =>
-                                current.map((each) =>
-                                  each.id === item.id
-                                    ? { ...each, curveWall: e.target.checked }
-                                    : each,
-                                ),
-                              )
-                            }
-                          />
-                          R壁
-                        </label>
-                      )}
-                    </div>
+                    {printMode ? (
+                      <input
+                        data-room-fitting-id={item.id}
+                        onMouseDown={selectWholeOnFirstClick}
+                        onFocus={(e) => e.currentTarget.select()}
+                        defaultValue={item.symbol}
+                        onBlur={(e) =>
+                          commitRoomFittingSymbol(item, e.target.value)
+                        }
+                      />
+                    ) : (
+                      <PickInput
+                        entries={fittingPickOptions}
+                        halfWidth
+                        popupBesideInput
+                        popupColumns={FITTING_PICK_COLUMNS}
+                        dataAttrs={{
+                          "data-room-fitting-id": String(item.id),
+                        }}
+                        value={item.symbol}
+                        commitOnBlur
+                        onCommit={(text) => commitRoomFittingSymbol(item, text)}
+                      />
+                    )}
                   </td>
                   <td>
                     <input
@@ -5153,6 +5154,7 @@ export default function RoomSheetPage({
                 }
               }}
             >
+              {!printMode && <td className="curve-wall" />}
               <td className="symbol">
                 <PickInput
                   entries={fittingPickOptions}

@@ -345,7 +345,7 @@
   z-index: 30;
 }
 
-.room-sheet-page .room-fittings tr.unknown td:first-child input {
+.room-sheet-page .room-fittings tr.unknown td.symbol input {
   color: #b91c1c;
 }
 
@@ -890,36 +890,18 @@
   width: 96px;
 }
 
-.room-sheet-page .room-fittings td.symbol .with-curve-wall {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-}
-
 .room-sheet-page .room-fittings td.symbol input {
   width: 92px;
 }
 
-.room-sheet-page
-  .room-fittings
-  td.symbol
-  .with-curve-wall
-  input:not([type="checkbox"]) {
-  flex: 1 1 0;
-  min-width: 0;
-  width: 0;
+.room-sheet-page .room-fittings th.curve-wall,
+.room-sheet-page .room-fittings td.curve-wall {
+  width: 34px;
+  min-width: 34px;
+  text-align: center;
 }
 
-.room-sheet-page .room-fittings .curve-wall {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-}
-
-.room-sheet-page .room-fittings td.symbol .curve-wall input {
+.room-sheet-page .room-fittings td.curve-wall input {
   width: auto;
   margin: 0;
 }
