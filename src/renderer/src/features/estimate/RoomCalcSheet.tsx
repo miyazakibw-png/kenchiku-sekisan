@@ -408,6 +408,9 @@ export default function RoomCalcSheet({
     index: number;
   } | null>(null);
   const [cellRange, setCellRange] = useState<CellRange | null>(null);
+  const preserveBannerSelectionOnFocusClear = useRef(false);
+  const preserveBannerRangeOnFocusClear = useRef(false);
+  const tabFocusSetId = useRef<string | null>(null);
   const [jumpedDetail, setJumpedDetail] = useState<
     (CalcDetailJump & { gridRow: number }) | null
   >(null);
@@ -974,6 +977,10 @@ export default function RoomCalcSheet({
 
   // 明細・計算式の欄へカーソルを移したら、コメント行のカーソルは外す
   useEffect(() => {
+    if (preserveBannerSelectionOnFocusClear.current && focus === null) {
+      preserveBannerSelectionOnFocusClear.current = false;
+      return;
+    }
     setBannerSetId(null);
   }, [focus?.setId, focus?.area, focus?.index]);
 
@@ -1472,6 +1479,10 @@ export default function RoomCalcSheet({
 
   // Shift+クリック以外でカーソルが動いたら、範囲の先頭もそこへ合わせる
   useEffect(() => {
+    if (preserveBannerRangeOnFocusClear.current && focus === null) {
+      preserveBannerRangeOnFocusClear.current = false;
+      return;
+    }
     if (shiftClicking.current) return;
     setRangeStart(focus ? { setId: focus.setId, index: focus.index } : null);
     setRangeEnd(null);
@@ -2161,6 +2172,59 @@ export default function RoomCalcSheet({
     return starts;
   }, [sets]);
 
+  useLayoutEffect(() => {
+    const setId = tabFocusSetId.current;
+    if (setId === null) return;
+    const setIndex = sets.findIndex((set) => set.id === setId);
+    if (setIndex < 0) {
+      tabFocusSetId.current = null;
+      return;
+    }
+    const input = gridRef.current?.querySelector<HTMLInputElement>(
+      `input[data-row="${rowStarts[setIndex]}"][data-col="6"]`,
+    );
+    if (!input) return;
+    tabFocusSetId.current = null;
+    input.closest("tr")?.scrollIntoView({ block: "nearest" });
+    focusInput(input);
+  });
+
+  const selectBannerTab = (tab: (typeof tabs)[number]): void => {
+    tabFocusSetId.current = null;
+    setActiveTab(tab.key);
+    const tabSetIds = new Set(tab.setIds);
+    if (keptTarget.current !== null && !tabSetIds.has(keptTarget.current.setId))
+      keptTarget.current = null;
+    if (bannerSetId !== null && !tabSetIds.has(bannerSetId))
+      setBannerSetId(null);
+    if (!focus || tabSetIds.has(focus.setId)) return;
+
+    setRangeStart(null);
+    setRangeEnd(null);
+    setCellRange(null);
+
+    const firstSetIndex = sets.findIndex(
+      (set) => tabSetIds.has(set.id) && !isCommentSet(set),
+    );
+    const firstSet = firstSetIndex < 0 ? null : sets[firstSetIndex];
+    if (firstSet) {
+      tabFocusSetId.current = firstSet.id;
+      focusHere({ setId: firstSet.id, area: "detail", index: 0 });
+      return;
+    }
+
+    const bannerSet = sets.find(
+      (set) => tabSetIds.has(set.id) && isCommentSet(set),
+    );
+    if (!bannerSet) return;
+    preserveBannerSelectionOnFocusClear.current = true;
+    preserveBannerRangeOnFocusClear.current = true;
+    setBannerSetId(bannerSet.id);
+    setRangeStart({ setId: bannerSet.id, index: 0 });
+    setRangeEnd(null);
+    onFocus(null);
+  };
+
   useEffect(() => {
     if (jumpDetail === null || jumpDetail === undefined) return;
     if (jumpedTick.current === jumpDetail.tick) return;
@@ -2576,7 +2640,7 @@ export default function RoomCalcSheet({
               className={activeTab === tab.key ? "active" : undefined}
               title="最初の※行より上のセットだけを表示します（表示だけ。計算・集計・印刷は変わりません）"
               aria-pressed={activeTab === tab.key}
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => selectBannerTab(tab)}
             >
               {tab.label}
             </button>
@@ -2604,7 +2668,7 @@ export default function RoomCalcSheet({
               style={tab.color === null ? undefined : { background: tab.color }}
               title="この※行から次の※行の前までだけを表示します（表示だけ。計算・集計・印刷は変わりません）"
               aria-pressed={activeTab === tab.key}
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => selectBannerTab(tab)}
             >
               {tab.label}
             </button>
