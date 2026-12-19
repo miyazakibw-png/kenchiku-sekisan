@@ -25,6 +25,7 @@ import {
 import {
   addSetRow,
   autoEstimateDisplayForChanged,
+  bannerTabs,
   calcDetail,
   calcLine,
   calcSet,
@@ -389,6 +390,7 @@ export default function RoomCalcSheet({
   const [bannerOpen, setBannerOpen] = useState(false);
   /** コメント行（※行）にカーソルがあるときの、そのコメント行のセットID */
   const [bannerSetId, setBannerSetId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<string | null>(null);
   const [assemblies, setAssemblies] = useState<FinishAssembly[]>([]);
   /** 明細番号欄の一覧候補（選んだ科目の明細。for はどの科目の候補かの目印） */
   const [numberOptions, setNumberOptions] = useState<{
@@ -434,6 +436,53 @@ export default function RoomCalcSheet({
     CALC_COLUMN_WIDTHS_KEY,
     CALC_COLUMN_WIDTHS,
   );
+  const tabs = useMemo(() => bannerTabs(sets), [sets]);
+  const tabGroupsKey = JSON.stringify(tabs.map((tab) => [tab.key, tab.setIds]));
+  const activeBannerTab =
+    activeTab === null ? undefined : tabs.find((tab) => tab.key === activeTab);
+  const visibleSetIds = activeBannerTab?.setIds ?? null;
+  const visibleSetIdsRef = useRef<string[] | null>(visibleSetIds);
+  visibleSetIdsRef.current = visibleSetIds;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const activeTabBeforePrintRef = useRef<{ value: string | null } | null>(null);
+  const summaryColumnIndex = CALC_COLUMNS.findIndex(
+    (column) => column.label === "摘要（下段）",
+  );
+  const tabsPaddingLeft = widths
+    .slice(0, summaryColumnIndex < 0 ? 0 : summaryColumnIndex)
+    .reduce((sum, width) => sum + width, 0);
+
+  useEffect(() => {
+    if (activeTab !== null && activeBannerTab === undefined) setActiveTab(null);
+  }, [activeBannerTab, activeTab]);
+
+  useEffect(() => {
+    const beforePrint = (): void => {
+      if (activeTabBeforePrintRef.current !== null) return;
+      const currentTab = activeTabRef.current;
+      activeTabBeforePrintRef.current = { value: currentTab };
+      if (currentTab !== null) flushSync(() => setActiveTab(null));
+    };
+    const afterPrint = (): void => {
+      const previous = activeTabBeforePrintRef.current;
+      if (previous === null) return;
+      activeTabBeforePrintRef.current = null;
+      if (
+        previous.value !== null &&
+        tabsRef.current.some((tab) => tab.key === previous.value)
+      )
+        flushSync(() => setActiveTab(previous.value));
+    };
+    window.addEventListener("beforeprint", beforePrint);
+    window.addEventListener("afterprint", afterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", beforePrint);
+      window.removeEventListener("afterprint", afterPrint);
+    };
+  }, []);
 
   const subjects: Subject[] = useMemo(() => options?.subjects ?? [], [options]);
   const pickupParts: MasterEntry[] = useMemo(
@@ -940,21 +989,42 @@ export default function RoomCalcSheet({
     [onFocus],
   );
 
+  useEffect(() => {
+    if (!focus) return;
+    const currentVisibleSetIds = visibleSetIdsRef.current;
+    if (
+      currentVisibleSetIds !== null &&
+      !currentVisibleSetIds.includes(focus.setId)
+    )
+      setActiveTab(null);
+  }, [focus?.setId, focus?.area, focus?.index, jumpTick, tabGroupsKey]);
+
   /** 直前に処理した「飛べ」の合図。合図が変わったときだけ画面を送る */
   const lastJumpTick = useRef(jumpTick);
   // 式の誤りなどで外から指された計算式欄へ、実際にカーソルを移して画面も送る
   useEffect(() => {
     if (jumpTick === undefined || jumpTick === lastJumpTick.current) return;
-    lastJumpTick.current = jumpTick;
-    if (!focus || focus.area === "detail") return;
+    if (!focus || focus.area === "detail") {
+      lastJumpTick.current = jumpTick;
+      return;
+    }
     const input = gridRef.current?.querySelector<HTMLInputElement>(
       `input[data-jump="${focus.setId}|${focus.area}|${focus.index}"]`,
     );
-    if (!input) return;
+    if (!input) {
+      const currentVisibleSetIds = visibleSetIdsRef.current;
+      if (
+        currentVisibleSetIds === null ||
+        currentVisibleSetIds.includes(focus.setId)
+      )
+        lastJumpTick.current = jumpTick;
+      return;
+    }
+    lastJumpTick.current = jumpTick;
     input.focus();
     input.select();
     input.scrollIntoView({ block: "center", inline: "center" });
-  }, [jumpTick, focus]);
+  }, [jumpTick, focus, visibleSetIds]);
 
   /** マスター呼出の書込先。呼出画面を触ってカーソルが外れても最後の明細行を覚えておく */
   const keptTarget = useRef<{ setId: string; index: number } | null>(null);
@@ -2111,11 +2181,13 @@ export default function RoomCalcSheet({
       return;
     }
     jumpedTick.current = jumpDetail.tick;
+    if (visibleSetIds !== null && !visibleSetIds.includes(jumpDetail.setId))
+      setActiveTab(null);
     setJumpedDetail({
       ...jumpDetail,
       gridRow: rowStarts[setIndex] + detailIndex,
     });
-  }, [jumpDetail, onMessage, rowStarts, sets]);
+  }, [jumpDetail, onMessage, rowStarts, sets, visibleSetIds]);
 
   useLayoutEffect(() => {
     if (!jumpedDetail) return;
@@ -2492,6 +2564,54 @@ export default function RoomCalcSheet({
       </div>
 
       <div
+        className="calc-banner-tabs"
+        style={{ paddingLeft: `${tabsPaddingLeft}px` }}
+      >
+        {tabs
+          .filter((tab) => tab.key === "__before")
+          .map((tab) => (
+            <button
+              type="button"
+              key={tab.key}
+              className={activeTab === tab.key ? "active" : undefined}
+              title="最初の※行より上のセットだけを表示します（表示だけ。計算・集計・印刷は変わりません）"
+              aria-pressed={activeTab === tab.key}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        <button
+          type="button"
+          className={
+            activeTab === null || activeBannerTab === undefined
+              ? "active"
+              : undefined
+          }
+          title="全ての行を表示します"
+          aria-pressed={activeTab === null || activeBannerTab === undefined}
+          onClick={() => setActiveTab(null)}
+        >
+          全て
+        </button>
+        {tabs
+          .filter((tab) => tab.key !== "__before")
+          .map((tab) => (
+            <button
+              type="button"
+              key={tab.key}
+              className={activeTab === tab.key ? "active" : undefined}
+              style={tab.color === null ? undefined : { background: tab.color }}
+              title="この※行から次の※行の前までだけを表示します（表示だけ。計算・集計・印刷は変わりません）"
+              aria-pressed={activeTab === tab.key}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
+      </div>
+
+      <div
         className="calc-body"
         ref={gridRef}
         onKeyDown={onGridKeyDown}
@@ -2522,6 +2642,8 @@ export default function RoomCalcSheet({
             </tr>
           </thead>
           {sets.map((set, setIndex) => {
+            if (visibleSetIds !== null && !visibleSetIds.includes(set.id))
+              return null;
             const rowCount = setRowCount(set);
             // 記号は行ごとではなくセット全体で1つ（先頭の計算式行に持たせる）
             const setSymbol =

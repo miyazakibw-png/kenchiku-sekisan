@@ -259,6 +259,57 @@ export function isCommentSet(set: CalcSet): boolean {
   );
 }
 
+export type BannerTab = {
+  key: string;
+  label: string;
+  color: string | null;
+  setIds: string[];
+};
+
+/** 下段の※行ごとの表示範囲 */
+export function bannerTabs(sets: CalcSet[]): BannerTab[] {
+  const firstBannerIndex = sets.findIndex(isCommentSet);
+  if (firstBannerIndex < 0) return [];
+
+  const tabs: BannerTab[] = [];
+  const beforeIds = sets
+    .slice(0, firstBannerIndex)
+    .filter((set) => !isCommentSet(set))
+    .map((set) => set.id);
+  if (beforeIds.length > 0) {
+    tabs.push({
+      key: "__before",
+      label: "※行の前",
+      color: null,
+      setIds: beforeIds,
+    });
+  }
+
+  for (let index = firstBannerIndex; index < sets.length; index += 1) {
+    const set = sets[index];
+    if (!isCommentSet(set)) continue;
+    const banner = set.banner;
+    if (banner == null) continue;
+
+    const setIds = [set.id];
+    for (
+      let nextIndex = index + 1;
+      nextIndex < sets.length && !isCommentSet(sets[nextIndex]);
+      nextIndex += 1
+    ) {
+      setIds.push(sets[nextIndex].id);
+    }
+    tabs.push({
+      key: set.id,
+      label: banner.text.trim() || "※",
+      color: banner.color,
+      setIds,
+    });
+  }
+
+  return tabs;
+}
+
 /**
  * ※行をすべて独立した1行（コメント行）にそろえる。
  * 古いデータにはセットに付いた※行があるので、そのセットの上の行として切り離す。

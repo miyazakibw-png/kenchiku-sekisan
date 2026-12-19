@@ -3,6 +3,7 @@ import {
   addSetDetailRow,
   addSetLineRow,
   addSetRow,
+  bannerTabs,
   canMoveRowAcross,
   moveDetailAcrossSets,
   moveDetailTo,
@@ -51,6 +52,81 @@ function sheet(lines: string[][], partName = "床"): CalcSet {
 }
 
 describe("下段セット明細計算表", () => {
+  it("※行が無ければタブを作らない", () => {
+    expect(bannerTabs([calcSet(1), calcSet(2)])).toEqual([]);
+  });
+
+  it("最初の※行の前と各※行の後続セットを順番にまとめる", () => {
+    const before = { ...calcSet(1), id: "before" };
+    const firstBanner = {
+      ...commentSet("  床仕上  ", "#fef9c3"),
+      id: "banner-1",
+    };
+    const firstSet = { ...calcSet(1), id: "first-set" };
+    const secondSet = { ...calcSet(1), id: "second-set" };
+    const secondBanner = {
+      ...commentSet("壁仕上", "#dbeafe"),
+      id: "banner-2",
+    };
+    const lastSet = { ...calcSet(1), id: "last-set" };
+
+    expect(
+      bannerTabs([
+        before,
+        firstBanner,
+        firstSet,
+        secondSet,
+        secondBanner,
+        lastSet,
+      ]),
+    ).toEqual([
+      {
+        key: "__before",
+        label: "※行の前",
+        color: null,
+        setIds: ["before"],
+      },
+      {
+        key: "banner-1",
+        label: "床仕上",
+        color: "#fef9c3",
+        setIds: ["banner-1", "first-set", "second-set"],
+      },
+      {
+        key: "banner-2",
+        label: "壁仕上",
+        color: "#dbeafe",
+        setIds: ["banner-2", "last-set"],
+      },
+    ]);
+  });
+
+  it("連続する※行も空のグループとして出し、空の文字は※にする", () => {
+    const firstBanner = {
+      ...commentSet("   ", "#fef9c3"),
+      id: "banner-1",
+    };
+    const secondBanner = {
+      ...commentSet("次", "#dbeafe"),
+      id: "banner-2",
+    };
+
+    expect(bannerTabs([firstBanner, secondBanner])).toEqual([
+      {
+        key: "banner-1",
+        label: "※",
+        color: "#fef9c3",
+        setIds: ["banner-1"],
+      },
+      {
+        key: "banner-2",
+        label: "次",
+        color: "#dbeafe",
+        setIds: ["banner-2"],
+      },
+    ]);
+  });
+
   it("小数点以下2桁で表示し、2桁で0になる場合は数字が出る桁まで伸ばす", () => {
     expect(displayQuantity(9.985)).toBe("9.99");
     expect(displayQuantity(9.994)).toBe("9.99");
