@@ -87,6 +87,17 @@ table.aggregate tbody.row.warn td {
   background: #ffffcc;
 }
 
+/* 手で挿入した明細行は薄い緑で示し、番号欄に小さな「手」印を付ける */
+table.aggregate tbody.row.manual td {
+  background: #e8f5e9;
+}
+
+table.aggregate td .manual-mark {
+  margin-left: 2px;
+  font-size: 10px;
+  color: #0e7a0e;
+}
+
 /* 不要明細（内訳書へ飛ばさない明細）は灰色で示す */
 table.aggregate tbody.row.unused td {
   background: #eeeeee;
@@ -96,6 +107,141 @@ table.aggregate tbody.row.unused td {
 /* 選んだ明細は枠ではなく薄い黄色の背景で示す */
 table.aggregate tbody.row.selected td {
   background: #fff6b8;
+}
+
+table.aggregate td.in-range {
+  background: #dbe8fb;
+  outline: 1px solid #7aa4e0;
+}
+
+table.aggregate td.in-range input,
+table.aggregate td.in-range select {
+  background: transparent;
+}
+
+.aggregate-page .aggregate-bulk-subject {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aggregate-page .aggregate-add-detail-window {
+  position: fixed;
+  right: 12px;
+  top: 90px;
+  width: min(1000px, calc(100vw - 24px));
+  box-sizing: border-box;
+  max-height: 70vh;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #94a3b8;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+  padding: 6px 8px;
+  z-index: 20;
+}
+
+.aggregate-page .aggregate-add-detail-window .section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  padding: 2px 0 4px;
+}
+
+.aggregate-page .aggregate-add-detail-table-wrap {
+  overflow-x: auto;
+}
+
+.aggregate-page table.aggregate-add-detail-table {
+  width: 100%;
+  min-width: 944px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.aggregate-page .aggregate-add-detail-table th,
+.aggregate-page .aggregate-add-detail-table td {
+  border: 1px solid #cbd5e1;
+  padding: 3px;
+  vertical-align: middle;
+}
+
+.aggregate-page .aggregate-add-detail-table th {
+  background: #1f4e79;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(1) {
+  width: 66px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(2) {
+  width: 72px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(3) {
+  width: 68px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(4) {
+  width: 72px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(5) {
+  width: 135px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(6) {
+  width: 155px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(7) {
+  width: 54px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(8) {
+  width: 130px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(9) {
+  width: 120px;
+}
+
+.aggregate-page .aggregate-add-detail-table th:nth-child(10) {
+  width: 72px;
+}
+
+.aggregate-page .aggregate-add-detail-table input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-table td.resolved-part {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aggregate-page .aggregate-add-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 5px;
+}
+
+.aggregate-page .aggregate-add-detail-actions button {
+  font-size: 12px;
+}
+
+.aggregate-page .aggregate-add-detail-window .note {
+  font-size: 11px;
+  color: #475569;
+  margin: 4px 0 0;
+  white-space: nowrap;
 }
 
 /* 左端の工種科目ボタン。押すとその科目の先頭明細へ飛ぶ */
@@ -150,6 +296,22 @@ table.aggregate tbody.row.selected td {
   font-weight: bold;
 }
 
+/* 出所の計算書へ飛ぶボタン */
+.aggregate-page .basis td.source button.link {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 11px;
+  color: #6d28d9;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aggregate-page .basis td.source button.link:hover {
+  background: #f3e8ff;
+}
+
 .aggregate-page .basis .note {
   font-size: 11px;
   color: #6b7280;
@@ -166,6 +328,13 @@ table.aggregate td select {
   padding: 0;
 }
 
+table.aggregate td input.bulk-check {
+  width: auto;
+  float: left;
+  margin: 2px 2px 0 0;
+  cursor: pointer;
+}
+
 table.aggregate td input.number {
   text-align: right;
 }
@@ -174,4 +343,26 @@ table.aggregate td input:focus,
 table.aggregate td select:focus {
   background: #fff;
   outline: 1px solid #1f4e79;
+}
+
+/* 表の下に白い余白を残す（行削除で上の行が動かないようにする。
+   aggregate-bodyは横flexのスクロール欄なので、中の末尾要素の下マージンで作る） */
+.aggregate-body > :last-child {
+  margin-bottom: 100vh;
+}
+
+@media print {
+  .aggregate-body > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+/* 前後に空白がある欄（見た目が同じでも別の明細になる） */
+table.aggregate .edge-space {
+  background: #ffe4e1;
+  outline: 1px dashed #d00000;
+}
+
+table.aggregate td.estimate-display {
+  vertical-align: middle;
 }

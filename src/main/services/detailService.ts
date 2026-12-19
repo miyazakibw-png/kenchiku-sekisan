@@ -12,6 +12,7 @@ import type {
   DetailChangeLog,
   DetailSnapshot,
   MasterOptions,
+  NewSetDetailInput,
   SaveDetailsRequest,
   SyncDetailsResult,
 } from "../../shared/types";
@@ -28,7 +29,7 @@ import {
 export const RECORDED_ORIGINS = ["集計書兼工事マスター", "セット明細"];
 
 /** 明細番号は小数2桁に丸めて保持する */
-function normalizeDetailNumber(value: number | null): number | null {
+export function normalizeDetailNumber(value: number | null): number | null {
   if (value === null || Number.isNaN(value)) return null;
   return Number(value.toFixed(DETAIL_NUMBER_DECIMALS));
 }
@@ -650,4 +651,66 @@ export function saveDetails(
     });
   });
   return listDetails(db, subjectId, projectId);
+}
+
+/** 集計書兼工事マスターから、物件専用の明細を1件登録する */
+export function addProjectDetail(
+  db: AppDatabase,
+  projectId: number,
+  input: NewSetDetailInput,
+): Detail {
+  const displayOrder =
+    (db
+      .select({ displayOrder: mDetails.displayOrder })
+      .from(mDetails)
+      .where(
+        and(
+          eq(mDetails.scope, "project"),
+          eq(mDetails.projectId, projectId),
+          eq(mDetails.subjectId, input.subjectId),
+        ),
+      )
+      .orderBy(desc(mDetails.displayOrder), desc(mDetails.id))
+      .get()?.displayOrder ?? -1) + 1;
+  const values = {
+    subjectId: input.subjectId,
+    scope: "project",
+    projectId,
+    detailNumber: normalizeDetailNumber(input.detailNumber),
+    materialCategory: input.materialCategory,
+    partName: "",
+    name: input.name,
+    descriptionUpper: input.descriptionUpper,
+    descriptionLower: input.descriptionLower,
+    unit: input.unit,
+    remarksUpper: input.remarksUpper,
+    remarksLower: input.remarksLower,
+    estimateDisplay: input.estimateDisplay,
+    displayOrder,
+    isActive: true,
+    sourceDetailId: null,
+  };
+  const id = db.transaction((tx) => {
+    const createdId = Number(
+      tx.insert(mDetails).values(values).run().lastInsertRowid,
+    );
+    tx.insert(detailChangeLogs)
+      .values({
+        scope: "project",
+        projectId,
+        subjectId: input.subjectId,
+        detailId: createdId,
+        changeKind: "add",
+        origin: "集計書兼工事マスター",
+        beforeJson: "",
+        afterJson: JSON.stringify(snapshotOf(values)),
+      })
+      .run();
+    return createdId;
+  });
+  const created = listDetails(db, input.subjectId, projectId).find(
+    (detail) => detail.id === id,
+  );
+  if (!created) throw new Error("工事マスターに明細を登録できませんでした");
+  return created;
 }
