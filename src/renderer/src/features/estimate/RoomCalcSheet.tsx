@@ -1433,10 +1433,14 @@ export default function RoomCalcSheet({
       const next = [...sets];
       next.splice(at < 0 ? next.length : at, 0, created);
       commit(next);
+      if (activeTabs.length > 0)
+        setActiveTabs((selected) =>
+          selected.includes(created.id) ? selected : [...selected, created.id],
+        );
       setBannerSetId(created.id);
       onMessage("コメント行を入れました");
     },
-    [bannerSetId, commit, currentSet?.id, onMessage, sets],
+    [activeTabs, bannerSetId, commit, currentSet?.id, onMessage, sets],
   );
 
   /** いま選んでいる明細（明細欄にカーソルがあるときだけ） */
