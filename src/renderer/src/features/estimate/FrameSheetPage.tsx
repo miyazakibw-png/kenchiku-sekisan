@@ -205,25 +205,6 @@ function horizontalBoxSize(style: CSSStyleDeclaration): number {
   );
 }
 
-function naturalRowWidth(row: HTMLElement): number {
-  const style = window.getComputedStyle(row);
-  const children = Array.from(row.children).filter(
-    (child) =>
-      !(child as HTMLElement).classList.contains("candidate-row") &&
-      window.getComputedStyle(child).display !== "none",
-  );
-  const columnGap = Number.parseFloat(style.columnGap);
-  const gap = Number.isFinite(columnGap) ? columnGap : cssPixels(style.gap);
-  return (
-    children.reduce(
-      (width, child) => width + child.getBoundingClientRect().width,
-      0,
-    ) +
-    Math.max(0, children.length - 1) * gap +
-    horizontalBoxSize(style)
-  );
-}
-
 /** ↶戻る・↷進むで戻す図の中身（置いた部屋・引いた線・線の設定・建具・下敷き図面・軸組種類をまとめて1つにする） */
 interface FrameDiagramContent {
   placements: FramePlacement[];
@@ -3308,32 +3289,7 @@ export default function FrameSheetPage({
     const canvas = canvasRef.current;
     if (!drawingSection || !canvas) return;
 
-    const getRows = (): HTMLElement[] =>
-      Array.from(
-        drawingSection.querySelectorAll<HTMLElement>(
-          ".section-bar, .kind-pick.underlay-tools, .frame-draw-bar, .candidate-row",
-        ),
-      ).filter((row) => row.getClientRects().length > 0);
-
     const updateWidth = (): void => {
-      const rows = getRows();
-      const candidateWidths = rows
-        .filter((row) => row.classList.contains("candidate-row"))
-        .map((row) => {
-          const bar = row.closest<HTMLElement>(".frame-draw-bar");
-          return (
-            naturalRowWidth(row) +
-            (bar ? horizontalBoxSize(window.getComputedStyle(bar)) : 0)
-          );
-        });
-      const toolbarWidth = Math.max(
-        0,
-        ...rows
-          .filter((row) => !row.classList.contains("candidate-row"))
-          .map(naturalRowWidth),
-        ...candidateWidths,
-      );
-
       let drawingWidth = canvas.clientHeight;
       if (mode === "layout") {
         const body = drawingSection.querySelector<HTMLElement>(".drawing-body");
@@ -3351,9 +3307,12 @@ export default function FrameSheetPage({
           (bodyStyle ? horizontalBoxSize(bodyStyle) : 0);
       }
 
-      const sectionWidth = Math.round(
-        Math.max(toolbarWidth, drawingWidth) +
-          horizontalBoxSize(window.getComputedStyle(drawingSection)),
+      const sectionWidth = Math.max(
+        240,
+        Math.round(
+          drawingWidth +
+            horizontalBoxSize(window.getComputedStyle(drawingSection)),
+        ),
       );
       if (
         drawingColumnWidthRef.current !== null &&
@@ -3365,41 +3324,28 @@ export default function FrameSheetPage({
       setDrawingColumnWidth(sectionWidth);
     };
 
-    const resizeObserver = new ResizeObserver(updateWidth);
-    const observed = new Set<Element>();
-    const observeCurrentRows = (): void => {
-      const rows = getRows();
-      const targets = [
-        drawingSection,
-        canvas,
-        shapeToolsRef.current,
-        ...rows,
-        ...rows.flatMap((row) => Array.from(row.children)),
-      ];
-      for (const target of targets) {
-        if (!target || observed.has(target)) continue;
-        resizeObserver.observe(target);
-        observed.add(target);
-      }
+    let frame: number | null = null;
+    const scheduleWidthUpdate = (): void => {
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        updateWidth();
+      });
     };
-    const mutationObserver = new MutationObserver(() => {
-      observeCurrentRows();
-      updateWidth();
-    });
+    const resizeObserver = new ResizeObserver(scheduleWidthUpdate);
 
-    observeCurrentRows();
+    resizeObserver.observe(drawingSection);
+    resizeObserver.observe(canvas);
+    if (mode === "layout" && shapeToolsRef.current) {
+      resizeObserver.observe(shapeToolsRef.current);
+    }
     updateWidth();
-    mutationObserver.observe(drawingSection, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-    window.addEventListener("resize", updateWidth);
+    window.addEventListener("resize", scheduleWidthUpdate);
 
     return () => {
       resizeObserver.disconnect();
-      mutationObserver.disconnect();
-      window.removeEventListener("resize", updateWidth);
+      window.removeEventListener("resize", scheduleWidthUpdate);
+      if (frame !== null) window.cancelAnimationFrame(frame);
     };
   }, [mode, pinnedUpper]);
 

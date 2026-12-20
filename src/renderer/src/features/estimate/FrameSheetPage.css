@@ -80,27 +80,6 @@
 }
 
 .frame-sheet-page > .upper.fixed-upper > .drawing > .section-bar,
-.frame-sheet-page > .upper.fixed-upper > .drawing > .kind-pick.underlay-tools {
-  flex-wrap: nowrap;
-}
-
-.frame-sheet-page > .upper.fixed-upper > .drawing > .section-bar > *,
-.frame-sheet-page
-  > .upper.fixed-upper
-  > .drawing
-  > .kind-pick.underlay-tools
-  > *,
-.frame-sheet-page > .upper.fixed-upper .frame-draw-bar > :not(.candidate-row),
-.frame-sheet-page > .upper.fixed-upper .frame-draw-bar .candidate-row > * {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.frame-sheet-page > .upper.fixed-upper .frame-draw-bar .candidate-row {
-  flex-wrap: nowrap;
-}
-
-.frame-sheet-page > .upper.fixed-upper > .drawing > .section-bar,
 .frame-sheet-page > .upper.fixed-upper .frame-draw-bar {
   flex: 0 0 auto;
 }
@@ -117,7 +96,7 @@
   grid-column: 2;
   grid-row: 1;
   display: grid;
-  grid-template-columns: repeat(3, minmax(300px, 1fr));
+  grid-template-columns: repeat(3, minmax(440px, 1fr));
   grid-auto-rows: min-content;
   gap: 8px;
   overflow: auto;
