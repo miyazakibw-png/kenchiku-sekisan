@@ -50,6 +50,7 @@ import {
   setRowCount,
   splitSetAt,
   syncLines,
+  tabInsertIndex,
   usedBSymbols,
   withAutoEstimateDisplay,
   type CalcDetail,
@@ -390,7 +391,7 @@ export default function RoomCalcSheet({
   const [bannerOpen, setBannerOpen] = useState(false);
   /** コメント行（※行）にカーソルがあるときの、そのコメント行のセットID */
   const [bannerSetId, setBannerSetId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [activeTabs, setActiveTabs] = useState<string[]>([]);
   const [assemblies, setAssemblies] = useState<FinishAssembly[]>([]);
   /** 明細番号欄の一覧候補（選んだ科目の明細。for はどの科目の候補かの目印） */
   const [numberOptions, setNumberOptions] = useState<{
@@ -441,16 +442,26 @@ export default function RoomCalcSheet({
   );
   const tabs = useMemo(() => bannerTabs(sets), [sets]);
   const tabGroupsKey = JSON.stringify(tabs.map((tab) => [tab.key, tab.setIds]));
-  const activeBannerTab =
-    activeTab === null ? undefined : tabs.find((tab) => tab.key === activeTab);
-  const visibleSetIds = activeBannerTab?.setIds ?? null;
+  const activeBannerTabs = useMemo(
+    () => tabs.filter((tab) => activeTabs.includes(tab.key)),
+    [activeTabs, tabs],
+  );
+  const visibleSetIds = useMemo(
+    () =>
+      activeBannerTabs.length === 0
+        ? null
+        : [...new Set(activeBannerTabs.flatMap((tab) => tab.setIds))],
+    [activeBannerTabs],
+  );
   const visibleSetIdsRef = useRef<string[] | null>(visibleSetIds);
   visibleSetIdsRef.current = visibleSetIds;
-  const activeTabRef = useRef(activeTab);
-  activeTabRef.current = activeTab;
+  const setsRef = useRef(sets);
+  setsRef.current = sets;
+  const activeTabsRef = useRef(activeTabs);
+  activeTabsRef.current = activeTabs;
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
-  const activeTabBeforePrintRef = useRef<{ value: string | null } | null>(null);
+  const activeTabsBeforePrintRef = useRef<string[] | null>(null);
   const summaryColumnIndex = CALC_COLUMNS.findIndex(
     (column) => column.label === "摘要（下段）",
   );
@@ -459,25 +470,30 @@ export default function RoomCalcSheet({
     .reduce((sum, width) => sum + width, 0);
 
   useEffect(() => {
-    if (activeTab !== null && activeBannerTab === undefined) setActiveTab(null);
-  }, [activeBannerTab, activeTab]);
+    const selectedTabs = tabs.filter((tab) => activeTabs.includes(tab.key));
+    const normalized = selectedTabs.map((tab) => tab.key);
+    if (
+      normalized.length !== activeTabs.length ||
+      normalized.some((key, index) => key !== activeTabs[index])
+    )
+      setActiveTabs(normalized);
+  }, [activeTabs, tabs]);
 
   useEffect(() => {
     const beforePrint = (): void => {
-      if (activeTabBeforePrintRef.current !== null) return;
-      const currentTab = activeTabRef.current;
-      activeTabBeforePrintRef.current = { value: currentTab };
-      if (currentTab !== null) flushSync(() => setActiveTab(null));
+      if (activeTabsBeforePrintRef.current !== null) return;
+      const currentTabs = activeTabsRef.current;
+      activeTabsBeforePrintRef.current = [...currentTabs];
+      if (currentTabs.length > 0) flushSync(() => setActiveTabs([]));
     };
     const afterPrint = (): void => {
-      const previous = activeTabBeforePrintRef.current;
+      const previous = activeTabsBeforePrintRef.current;
       if (previous === null) return;
-      activeTabBeforePrintRef.current = null;
-      if (
-        previous.value !== null &&
-        tabsRef.current.some((tab) => tab.key === previous.value)
-      )
-        flushSync(() => setActiveTab(previous.value));
+      activeTabsBeforePrintRef.current = null;
+      const restored = tabsRef.current
+        .filter((tab) => previous.includes(tab.key))
+        .map((tab) => tab.key);
+      if (restored.length > 0) flushSync(() => setActiveTabs(restored));
     };
     window.addEventListener("beforeprint", beforePrint);
     window.addEventListener("afterprint", afterPrint);
@@ -1001,9 +1017,10 @@ export default function RoomCalcSheet({
     const currentVisibleSetIds = visibleSetIdsRef.current;
     if (
       currentVisibleSetIds !== null &&
+      setsRef.current.some((set) => set.id === focus.setId) &&
       !currentVisibleSetIds.includes(focus.setId)
     )
-      setActiveTab(null);
+      setActiveTabs([]);
   }, [focus?.setId, focus?.area, focus?.index, jumpTick, tabGroupsKey]);
 
   /** 直前に処理した「飛べ」の合図。合図が変わったときだけ画面を送る */
@@ -2189,22 +2206,39 @@ export default function RoomCalcSheet({
     focusInput(input);
   });
 
-  const selectBannerTab = (tab: (typeof tabs)[number]): void => {
+  const selectBannerTab = (
+    tab: (typeof tabs)[number],
+    toggle: boolean,
+  ): void => {
     tabFocusSetId.current = null;
-    setActiveTab(tab.key);
-    const tabSetIds = new Set(tab.setIds);
-    if (keptTarget.current !== null && !tabSetIds.has(keptTarget.current.setId))
+    const selectedKeys = toggle
+      ? activeTabs.includes(tab.key)
+        ? activeTabs.filter((key) => key !== tab.key)
+        : [...activeTabs, tab.key]
+      : [tab.key];
+    const selectedTabs = tabs.filter((item) => selectedKeys.includes(item.key));
+    const nextActiveTabs = selectedTabs.map((item) => item.key);
+    setActiveTabs(nextActiveTabs);
+    const nextVisibleSetIds = new Set(
+      nextActiveTabs.length === 0
+        ? sets.map((set) => set.id)
+        : selectedTabs.flatMap((item) => item.setIds),
+    );
+    if (
+      keptTarget.current !== null &&
+      !nextVisibleSetIds.has(keptTarget.current.setId)
+    )
       keptTarget.current = null;
-    if (bannerSetId !== null && !tabSetIds.has(bannerSetId))
+    if (bannerSetId !== null && !nextVisibleSetIds.has(bannerSetId))
       setBannerSetId(null);
-    if (!focus || tabSetIds.has(focus.setId)) return;
+    if (!focus || nextVisibleSetIds.has(focus.setId)) return;
 
     setRangeStart(null);
     setRangeEnd(null);
     setCellRange(null);
 
     const firstSetIndex = sets.findIndex(
-      (set) => tabSetIds.has(set.id) && !isCommentSet(set),
+      (set) => nextVisibleSetIds.has(set.id) && !isCommentSet(set),
     );
     const firstSet = firstSetIndex < 0 ? null : sets[firstSetIndex];
     if (firstSet) {
@@ -2214,7 +2248,7 @@ export default function RoomCalcSheet({
     }
 
     const bannerSet = sets.find(
-      (set) => tabSetIds.has(set.id) && isCommentSet(set),
+      (set) => nextVisibleSetIds.has(set.id) && isCommentSet(set),
     );
     if (!bannerSet) return;
     preserveBannerSelectionOnFocusClear.current = true;
@@ -2223,6 +2257,21 @@ export default function RoomCalcSheet({
     setRangeStart({ setId: bannerSet.id, index: 0 });
     setRangeEnd(null);
     onFocus(null);
+  };
+
+  const addDetailSet = (): void => {
+    const created = calcSet(1);
+    if (activeBannerTabs.length === 0) {
+      commit([...sets, created]);
+      return;
+    }
+    const next = [...sets];
+    const lastSelectedTab = activeBannerTabs[activeBannerTabs.length - 1];
+    next.splice(tabInsertIndex(sets, lastSelectedTab.setIds), 0, created);
+    tabFocusSetId.current = created.id;
+    setCellRange(null);
+    focusHere({ setId: created.id, area: "detail", index: 0 });
+    commit(next);
   };
 
   useEffect(() => {
@@ -2246,7 +2295,7 @@ export default function RoomCalcSheet({
     }
     jumpedTick.current = jumpDetail.tick;
     if (visibleSetIds !== null && !visibleSetIds.includes(jumpDetail.setId))
-      setActiveTab(null);
+      setActiveTabs([]);
     setJumpedDetail({
       ...jumpDetail,
       gridRow: rowStarts[setIndex] + detailIndex,
@@ -2521,7 +2570,7 @@ export default function RoomCalcSheet({
             </span>
           )}
         </span>
-        <button type="button" onClick={() => commit([...sets, calcSet(1)])}>
+        <button type="button" onClick={addDetailSet}>
           ＋ 明細（1明細）
         </button>
         <button
@@ -2637,24 +2686,22 @@ export default function RoomCalcSheet({
             <button
               type="button"
               key={tab.key}
-              className={activeTab === tab.key ? "active" : undefined}
-              title="最初の※行より上のセットだけを表示します（表示だけ。計算・集計・印刷は変わりません）"
-              aria-pressed={activeTab === tab.key}
-              onClick={() => selectBannerTab(tab)}
+              className={activeTabs.includes(tab.key) ? "active" : undefined}
+              title="最初の※行より上のセットだけを表示します（表示だけ。計算・集計・印刷は変わりません）。Ctrlを押しながら押すと複数選べます"
+              aria-pressed={activeTabs.includes(tab.key)}
+              onClick={(event) =>
+                selectBannerTab(tab, event.ctrlKey || event.metaKey)
+              }
             >
               {tab.label}
             </button>
           ))}
         <button
           type="button"
-          className={
-            activeTab === null || activeBannerTab === undefined
-              ? "active"
-              : undefined
-          }
+          className={activeBannerTabs.length === 0 ? "active" : undefined}
           title="全ての行を表示します"
-          aria-pressed={activeTab === null || activeBannerTab === undefined}
-          onClick={() => setActiveTab(null)}
+          aria-pressed={activeBannerTabs.length === 0}
+          onClick={() => setActiveTabs([])}
         >
           全て
         </button>
@@ -2664,11 +2711,13 @@ export default function RoomCalcSheet({
             <button
               type="button"
               key={tab.key}
-              className={activeTab === tab.key ? "active" : undefined}
+              className={activeTabs.includes(tab.key) ? "active" : undefined}
               style={tab.color === null ? undefined : { background: tab.color }}
-              title="この※行から次の※行の前までだけを表示します（表示だけ。計算・集計・印刷は変わりません）"
-              aria-pressed={activeTab === tab.key}
-              onClick={() => selectBannerTab(tab)}
+              title="この※行から次の※行の前までだけを表示します（表示だけ。計算・集計・印刷は変わりません）。Ctrlを押しながら押すと複数選べます"
+              aria-pressed={activeTabs.includes(tab.key)}
+              onClick={(event) =>
+                selectBannerTab(tab, event.ctrlKey || event.metaKey)
+              }
             >
               {tab.label}
             </button>

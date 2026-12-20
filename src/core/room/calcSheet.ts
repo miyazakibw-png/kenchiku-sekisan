@@ -310,6 +310,16 @@ export function bannerTabs(sets: CalcSet[]): BannerTab[] {
   return tabs;
 }
 
+/** 選んだタブの最後のセットの直後に挿入する位置 */
+export function tabInsertIndex(sets: CalcSet[], setIds: string[]): number {
+  const includedIds = new Set(setIds);
+  let lastIndex = -1;
+  sets.forEach((set, index) => {
+    if (includedIds.has(set.id)) lastIndex = index;
+  });
+  return lastIndex < 0 ? sets.length : lastIndex + 1;
+}
+
 /**
  * ※行をすべて独立した1行（コメント行）にそろえる。
  * 古いデータにはセットに付いた※行があるので、そのセットの上の行として切り離す。

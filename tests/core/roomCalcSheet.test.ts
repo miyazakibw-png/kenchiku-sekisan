@@ -37,6 +37,7 @@ import {
   resolveDescriptionMarks,
   splitSetAt,
   syncLines,
+  tabInsertIndex,
   setRowCount,
   trimEmptySets,
   type CalcSet,
@@ -125,6 +126,29 @@ describe("下段セット明細計算表", () => {
         setIds: ["banner-2"],
       },
     ]);
+  });
+
+  it("タブの最後のセットの直後へ挿入する位置を返す", () => {
+    const before = { ...calcSet(1), id: "before" };
+    const firstBanner = { ...commentSet("最初"), id: "banner-1" };
+    const firstSet = { ...calcSet(1), id: "first-set" };
+    const emptyBanner = { ...commentSet("空"), id: "empty-banner" };
+    const lastBanner = { ...commentSet("最後"), id: "last-banner" };
+    const lastSet = { ...calcSet(1), id: "last-set" };
+    const sets = [
+      before,
+      firstBanner,
+      firstSet,
+      emptyBanner,
+      lastBanner,
+      lastSet,
+    ];
+
+    expect(tabInsertIndex(sets, ["banner-1", "first-set"])).toBe(3);
+    expect(tabInsertIndex(sets, ["last-banner", "last-set"])).toBe(sets.length);
+    expect(tabInsertIndex(sets, ["before"])).toBe(1);
+    expect(tabInsertIndex(sets, ["empty-banner"])).toBe(4);
+    expect(tabInsertIndex(sets, ["unknown"])).toBe(sets.length);
   });
 
   it("小数点以下2桁で表示し、2桁で0になる場合は数字が出る桁まで伸ばす", () => {
