@@ -1933,7 +1933,9 @@ export default function FurnitureSheetPage({
                   </option>
                 ))}
               </select>
-              <span className="count">{callDetails.length}件</span>
+              <span className="count">
+                <span className="calc-value">{callDetails.length}</span>件
+              </span>
             </div>
             <div className="call-scroll">
               <table className="call-table">
@@ -2616,7 +2618,7 @@ export default function FurnitureSheetPage({
                       </button>
                     </td>
                   )}
-                  <td className="num">{index + 1}</td>
+                  <td className="num row-number no-calc-scale">{index + 1}</td>
                   {showInput("place") && (
                     <td className="no-print">
                       <PickInput

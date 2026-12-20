@@ -142,7 +142,9 @@ export default function PartAggregatePage({
                   </td>
                   <td>{item.name}</td>
                   <td>{item.descriptionLower}</td>
-                  <td className="number">{displayQuantity(item.quantity)}</td>
+                  <td className="number calc-value">
+                    {displayQuantity(item.quantity)}
+                  </td>
                   <td>{item.unit}</td>
                   <td>{item.remarksLower}</td>
                 </tr>

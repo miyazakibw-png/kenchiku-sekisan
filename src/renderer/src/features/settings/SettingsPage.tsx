@@ -355,7 +355,7 @@ export default function SettingsPage(): JSX.Element {
       <section className="settings-card">
         <h3>入力欄の文字の大きさ</h3>
         <p className="settings-note">
-          文字を打つ欄と選ぶ欄（▼）の文字を、全部の画面で同じ倍率で大きくします。欄の幅・高さは変わらないので、大きくしすぎると文字の上下が切れることがあります。印刷・PDFは今の大きさのままです。右上の「表示」の倍率とは別です。
+          文字を打つ欄と選ぶ欄（▼）、計算で出る数字の文字を、全部の画面で同じ倍率で大きくします。欄の幅・高さは変わらないので、大きくしすぎると文字の上下や数字の端が切れることがあります。印刷・PDFは今の大きさのままです。右上の「表示」の倍率とは別です。
         </p>
         <table className="settings-table">
           <tbody>

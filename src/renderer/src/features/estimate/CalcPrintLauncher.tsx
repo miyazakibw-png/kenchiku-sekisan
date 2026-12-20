@@ -306,7 +306,7 @@ export default function CalcPrintLauncher({
                 <td>{row.part1 || shown.part1}</td>
                 <td>{row.part2 || shown.part2}</td>
                 <td>{row.part3}</td>
-                <td className="num">
+                <td className="num no-calc-scale">
                   {row.ceilingHeight === null
                     ? ""
                     : formatNumber(row.ceilingHeight, 2)}

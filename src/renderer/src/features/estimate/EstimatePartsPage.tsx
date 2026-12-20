@@ -1172,7 +1172,7 @@ export default function EstimatePartsPage({
                     >
                       <div className="check-name">{cell?.name ?? ""}</div>
                     </td>,
-                    <td key={`q-${label}`} className="check number">
+                    <td key={`q-${label}`} className="check number calc-value">
                       {isSubtotal
                         ? sum === undefined
                           ? ""

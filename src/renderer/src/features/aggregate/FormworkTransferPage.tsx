@@ -238,19 +238,25 @@ function FormworkRunTable({
                 <td>{row.name}</td>
                 <td>{row.descriptionLower}</td>
                 <td>{row.description}</td>
-                <td className="number">
+                <td className="number calc-value">
                   {row.title ? "" : row.sourceQuantity.toFixed(2)}
                 </td>
-                <td className="number">
+                <td className="number calc-value">
                   {row.title ? "" : row.quantity.toFixed(2)}
                 </td>
                 <td>{row.unit}</td>
-                <td className="number">
+                <td className="number calc-value">
                   {entry.previousQuantity === null || row.title
                     ? ""
                     : entry.previousQuantity.toFixed(2)}
                 </td>
-                <td>
+                <td
+                  className={
+                    entry.status === "new" || difference === ""
+                      ? undefined
+                      : "calc-value"
+                  }
+                >
                   {row.title
                     ? ""
                     : entry.status === "new"
@@ -272,10 +278,12 @@ function FormworkRunTable({
               <td>{row.name}</td>
               <td>{row.descriptionLower}</td>
               <td>{row.description}</td>
-              <td className="number">{row.sourceQuantity.toFixed(2)}</td>
+              <td className="number calc-value">
+                {row.sourceQuantity.toFixed(2)}
+              </td>
               <td className="number" />
               <td>{row.unit}</td>
-              <td className="number">{row.quantity.toFixed(2)}</td>
+              <td className="number calc-value">{row.quantity.toFixed(2)}</td>
               <td>前回だけ</td>
             </tr>
           ))}
@@ -721,7 +729,7 @@ export default function FormworkTransferPage({
                     "（元明細が見つかりません）"
                   )}
                 </td>
-                <td className="number">
+                <td className="number calc-value">
                   {source ? source.quantity.toFixed(2) : ""}
                 </td>
                 <td>{source?.unit ?? ""}</td>

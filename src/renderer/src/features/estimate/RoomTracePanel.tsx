@@ -628,7 +628,9 @@ export default function RoomTracePanel({
             : `縮尺 1画素＝${(perPixel * 1000).toFixed(1)}mm`}
         </span>
         {area === null ? null : (
-          <span className="area">なぞった面積 {area.toFixed(2)}㎡</span>
+          <span className="area">
+            なぞった面積 <span className="calc-value">{area.toFixed(2)}</span>㎡
+          </span>
         )}
       </div>
 

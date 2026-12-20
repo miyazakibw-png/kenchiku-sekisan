@@ -5777,7 +5777,7 @@ export default function RoomSheetPage({
                         element.free !== undefined &&
                         element.kind === "dropCeiling" ? (
                           <span
-                            className="num"
+                            className="num no-calc-scale"
                             title="自由線は両端の位置で決まります（「沿う壁」で壁に戻すと離れが使えます）"
                           >
                             ―

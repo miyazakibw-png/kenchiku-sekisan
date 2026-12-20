@@ -1985,7 +1985,7 @@ export default function AggregatePage({
                     />
                   </td>
                   <td
-                    className={rangeCellClass(lowerGridRow, 7, 1, 1, "number")}
+                    className={`${rangeCellClass(lowerGridRow, 7, 1, 1, "number")} calc-value`}
                     data-grow={lowerGridRow}
                     data-gcol={7}
                   >
@@ -2075,7 +2075,7 @@ export default function AggregatePage({
                   {selected.rooms.map((room) => (
                     <tr key={room.roomName}>
                       <td>{room.roomName}</td>
-                      <td className="number">
+                      <td className="number calc-value">
                         {displayQuantity(room.quantity)}
                       </td>
                     </tr>
@@ -2114,12 +2114,14 @@ export default function AggregatePage({
                         )}
                       </td>
                       <td>{`${detail.part2Raw} ${detail.part3}`.trim()}</td>
-                      <td className="number">
+                      <td className="number calc-value">
                         {displayQuantity(detail.setTotal)}
                       </td>
-                      <td className="number">{detail.coefficient}</td>
-                      <td className="number">{detail.multiplier}</td>
-                      <td className="number">
+                      <td className="number calc-value">
+                        {detail.coefficient}
+                      </td>
+                      <td className="number calc-value">{detail.multiplier}</td>
+                      <td className="number calc-value">
                         {displayQuantity(detail.quantity)}
                       </td>
                     </tr>

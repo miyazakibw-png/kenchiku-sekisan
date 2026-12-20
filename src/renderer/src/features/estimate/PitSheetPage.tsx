@@ -1824,7 +1824,7 @@ export default function PitSheetPage({
                 )
               }
             >
-              <td className="num">{index + 1}</td>
+              <td className="num row-number no-calc-scale">{index + 1}</td>
               <td>
                 <span
                   className="kind-chip"
@@ -3021,7 +3021,9 @@ export default function PitSheetPage({
                 <tbody>
                   {sleeveKinds.map((kind, index) => (
                     <tr key={kind.id}>
-                      <td className="num">{index + 1}</td>
+                      <td className="num row-number no-calc-scale">
+                        {index + 1}
+                      </td>
                       <td>
                         <input
                           lang="ja"

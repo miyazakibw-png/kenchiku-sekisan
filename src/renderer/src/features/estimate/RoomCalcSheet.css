@@ -164,6 +164,13 @@
   font-size: 11px;
 }
 
+.room-calc-sheet
+  td.num.error:not(:has(input, select, textarea)):not(
+    :is(.calc-print-sheet *, .calc-print-page *, .room-calc-print-page *)
+  ) {
+  font-size: calc(11px * var(--input-font-scale, 1));
+}
+
 .room-calc-sheet td.empty {
   background: repeating-linear-gradient(
     45deg,

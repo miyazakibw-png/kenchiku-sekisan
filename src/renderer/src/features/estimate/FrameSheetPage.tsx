@@ -2500,38 +2500,47 @@ export default function FrameSheetPage({
       </td>
       <td>合計</td>
       <td
-        className="num"
+        className="num no-calc-scale"
         title="クリックで長さ計を計算式に入れます"
         onClick={() => group.symbol && useSymbol(`WSL${group.symbol.slice(2)}`)}
       >
-        {formatNumber(
-          group.results.reduce((total, each) => total + each.line.length, 0),
-          2,
-        )}
+        <span className="calc-value">
+          {formatNumber(
+            group.results.reduce((total, each) => total + each.line.length, 0),
+            2,
+          )}
+        </span>
         <span className="total-symbol">{`WSL${group.symbol.slice(2)}`}</span>
       </td>
       <td className="num" />
       <td />
       <td
-        className="num"
+        className="num no-calc-scale"
         title="クリックで面積計を計算式に入れます"
         onClick={() => group.symbol && useSymbol(group.symbol)}
       >
-        {formatNumber(
-          group.results.reduce((total, each) => total + (each.area ?? 0), 0),
-          2,
-        )}
+        <span className="calc-value">
+          {formatNumber(
+            group.results.reduce((total, each) => total + (each.area ?? 0), 0),
+            2,
+          )}
+        </span>
         <span className="total-symbol">{group.symbol}</span>
       </td>
       <td
-        className="num"
+        className="num no-calc-scale"
         title="クリックで補強計を計算式に入れます"
         onClick={() => group.symbol && useSymbol(`WSR${group.symbol.slice(2)}`)}
       >
-        {formatNumber(
-          group.results.reduce((total, each) => total + each.reinforcement, 0),
-          2,
-        )}
+        <span className="calc-value">
+          {formatNumber(
+            group.results.reduce(
+              (total, each) => total + each.reinforcement,
+              0,
+            ),
+            2,
+          )}
+        </span>
         <span className="total-symbol">{`WSR${group.symbol.slice(2)}`}</span>
       </td>
       <td />

@@ -27,6 +27,22 @@ textarea {
   font-size: calc(13.3333px * var(--input-font-scale, 1));
 }
 
+:is(td, span, div):is(.num, .qty, .calc-value):not(.no-calc-scale):not(
+    :has(input, select, textarea)
+  ):not(
+    :is(
+      .calc-print-sheet *,
+      .calc-print-page *,
+      .aggregate-print-page *,
+      .room-calc-print-page *,
+      .summary-sheet-print *,
+      .summary-sheet-page *,
+      .furniture-print *
+    )
+  ) {
+  font-size: calc(1em * var(--input-font-scale, 1));
+}
+
 html,
 body,
 #root {

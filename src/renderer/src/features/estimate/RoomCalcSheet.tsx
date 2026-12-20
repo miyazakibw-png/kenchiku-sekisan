@@ -3576,9 +3576,18 @@ export default function RoomCalcSheet({
               ))}
             </select>
             <span className="count">
-              {source === "assembly"
-                ? `${assemblyGroups.length}件（セット${calledAssemblies.length}）`
-                : `${details.length}件`}
+              {source === "assembly" ? (
+                <>
+                  <span className="calc-value">{assemblyGroups.length}</span>
+                  {"件（セット"}
+                  <span className="calc-value">{calledAssemblies.length}</span>
+                  {"）"}
+                </>
+              ) : (
+                <>
+                  <span className="calc-value">{details.length}</span>件
+                </>
+              )}
             </span>
           </div>
           <div className="call-scroll">

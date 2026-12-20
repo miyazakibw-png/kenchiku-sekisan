@@ -532,24 +532,40 @@ export default function AssemblyMasterPage({
                     <tr className="upper-row">
                       <td rowSpan={2}>{index + 1}</td>
                       <td rowSpan={2}>{head.materialCategory}</td>
-                      <td className="num">
+                      <td className="num no-calc-scale">
                         {formatDetailNumber(head.partNumber)}
                       </td>
                       <td>{head.partName}</td>
                       <td>{head.descriptionUpper}</td>
                       <td rowSpan={2}>{head.unit}</td>
-                      <td rowSpan={2} className="num">
+                      <td rowSpan={2} className="num no-calc-scale">
                         {head.coefficient}
                       </td>
                       <td>{head.remarksUpper}</td>
-                      <td rowSpan={2} className="num">
-                        {group.list.length === 1
-                          ? `${assembly.items.filter((item) => item.note !== true).length}明細`
-                          : `${group.list.length}種類`}
+                      <td rowSpan={2} className="num no-calc-scale">
+                        {group.list.length === 1 ? (
+                          <>
+                            <span className="calc-value">
+                              {
+                                assembly.items.filter(
+                                  (item) => item.note !== true,
+                                ).length
+                              }
+                            </span>
+                            明細
+                          </>
+                        ) : (
+                          <>
+                            <span className="calc-value">
+                              {group.list.length}
+                            </span>
+                            種類
+                          </>
+                        )}
                       </td>
                     </tr>
                     <tr>
-                      <td className="num">
+                      <td className="num no-calc-scale">
                         {formatDetailNumber(head.detailNumber)}
                       </td>
                       <td>
@@ -966,19 +982,19 @@ export default function AssemblyMasterPage({
                         }}
                       >
                         <tr className="upper-row">
-                          <td className="num">
+                          <td className="num no-calc-scale">
                             {formatDetailNumber(item.partNumber)}
                           </td>
                           <td>{item.partName}</td>
                           <td>{item.descriptionUpper}</td>
                           <td>{item.remarksUpper}</td>
                           <td rowSpan={2}>{item.unit}</td>
-                          <td rowSpan={2} className="num">
+                          <td rowSpan={2} className="num no-calc-scale">
                             {item.coefficient}
                           </td>
                         </tr>
                         <tr>
-                          <td className="num">
+                          <td className="num no-calc-scale">
                             {formatDetailNumber(item.detailNumber)}
                           </td>
                           <td>
@@ -1040,7 +1056,9 @@ export default function AssemblyMasterPage({
                   </option>
                 ))}
               </select>
-              <span className="count">{pickerDetails.length}件</span>
+              <span className="count">
+                <span className="calc-value">{pickerDetails.length}</span>件
+              </span>
             </header>
             <div className="modal-body">
               <table className="grid detail-picker-grid">
@@ -1062,7 +1080,7 @@ export default function AssemblyMasterPage({
                         if (e.key === "Enter") pickDetail(detail);
                       }}
                     >
-                      <td className="num">
+                      <td className="num no-calc-scale">
                         {formatDetailNumber(detail.detailNumber)}
                       </td>
                       <td>

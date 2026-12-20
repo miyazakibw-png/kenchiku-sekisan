@@ -1034,7 +1034,7 @@ export default function FireproofEstimatePage({
                     📐 開く
                   </button>
                 </td>
-                <td className="num number">
+                <td className="num number calc-value">
                   {formatNumber(
                     manageRowQuantity(
                       row,
@@ -1504,7 +1504,7 @@ function ColumnSheetView({
             {floorTotals.map(([floor, value]) => (
               <tr key={floor || "empty"}>
                 <td>{floor === "" ? "（階なし）" : floor}</td>
-                <td className="number">{formatNumber(value)}</td>
+                <td className="number calc-value">{formatNumber(value)}</td>
               </tr>
             ))}
           </tbody>
@@ -1732,8 +1732,12 @@ function ColumnSheetView({
                       }
                     />
                   </td>
-                  <td className="num number">{formatNumber(calc.needed)}</td>
-                  <td className="num number">{formatNumber(calc.wall)}</td>
+                  <td className="num number calc-value">
+                    {formatNumber(calc.needed)}
+                  </td>
+                  <td className="num number calc-value">
+                    {formatNumber(calc.wall)}
+                  </td>
                   {wallLabels.map((label, mark) => (
                     <td className="mark" key={mark}>
                       <input

@@ -958,7 +958,9 @@ export default function MiscSheetPage({
                   </option>
                 ))}
               </select>
-              <span className="count">{callDetails.length}件</span>
+              <span className="count">
+                <span className="calc-value">{callDetails.length}</span>件
+              </span>
             </div>
             <div className="call-scroll">
               <table className="call-table">

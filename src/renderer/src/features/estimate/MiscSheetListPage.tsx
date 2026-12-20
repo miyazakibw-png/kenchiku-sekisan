@@ -455,8 +455,8 @@ export default function MiscSheetListPage({
                   📐 開く
                 </button>
               </td>
-              <td className="count">{sheet.columnCount}</td>
-              <td className="count">{sheet.rowCount}</td>
+              <td className="count calc-value">{sheet.columnCount}</td>
+              <td className="count calc-value">{sheet.rowCount}</td>
               <td className="note">
                 <input
                   lang="ja"

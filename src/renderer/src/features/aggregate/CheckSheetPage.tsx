@@ -214,7 +214,7 @@ export default function CheckSheetPage({
                       <td key={`n${columnIndex}`}>
                         {cell ? toHalfWidth(cell.name) : ""}
                       </td>,
-                      <td key={`q${columnIndex}`} className="number">
+                      <td key={`q${columnIndex}`} className="number calc-value">
                         {cell ? cell.quantity.toFixed(2) : ""}
                       </td>,
                     ];
