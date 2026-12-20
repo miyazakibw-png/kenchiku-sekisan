@@ -18,6 +18,7 @@ import {
   displayQuantity,
   duplicatedBSymbols,
   evaluateCalcSheet,
+  filterRangeRows,
   insertSetBefore,
   isCommentSet,
   keepRowPart,
@@ -149,6 +150,23 @@ describe("下段セット明細計算表", () => {
     expect(tabInsertIndex(sets, ["before"])).toBe(1);
     expect(tabInsertIndex(sets, ["empty-banner"])).toBe(4);
     expect(tabInsertIndex(sets, ["unknown"])).toBe(sets.length);
+  });
+
+  it("範囲を表示中のセットに絞り、タブ表示中だけ※行を除外する", () => {
+    const banner = { ...commentSet("見出し"), id: "banner" };
+    const visibleSet = { ...calcSet(1), id: "visible" };
+    const hiddenBanner = { ...commentSet("隠れた見出し"), id: "hidden-banner" };
+    const hiddenSet = { ...calcSet(1), id: "hidden" };
+    const sets = [banner, visibleSet, hiddenBanner, hiddenSet];
+    const rows = sets.map((set) => ({ setId: set.id, index: 0 }));
+
+    expect(filterRangeRows(rows, sets, ["banner", "visible"], false)).toEqual(
+      rows.slice(0, 2),
+    );
+    expect(filterRangeRows(rows, sets, ["banner", "visible"], true)).toEqual([
+      rows[1],
+    ]);
+    expect(filterRangeRows(rows, sets, null, true)).toBe(rows);
   });
 
   it("小数点以下2桁で表示し、2桁で0になる場合は数字が出る桁まで伸ばす", () => {

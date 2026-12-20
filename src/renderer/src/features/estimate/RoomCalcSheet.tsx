@@ -34,6 +34,7 @@ import {
   displayedValue,
   duplicatedBSymbols,
   evaluateCalcSheet,
+  filterRangeRows,
   insertSetBefore,
   isCommentSet,
   keepRowPart,
@@ -1447,7 +1448,11 @@ export default function RoomCalcSheet({
   /** 1行コピー（カーソルの行を明細・計算式ごと）。Excelへも貼れるようTSVにする */
   const copyRow = useCallback(async () => {
     if (!currentDetail || !currentSet || !focus) {
-      onMessage("コピーする明細の欄を選んでください");
+      onMessage(
+        visibleSetIds !== null && bannerSetId !== null
+          ? "タブで絞っているときは※行はコピー・切り取りしません"
+          : "コピーする明細の欄を選んでください",
+      );
       return;
     }
     const line = currentSet.lines[focus.index] ?? calcLine();
@@ -1477,7 +1482,7 @@ export default function RoomCalcSheet({
     onMessage(
       `明細「${currentDetail.name || "（名称なし）"}」を計算式ごとコピーしました`,
     );
-  }, [currentDetail, currentSet, focus, onMessage]);
+  }, [bannerSetId, currentDetail, currentSet, focus, onMessage, visibleSetIds]);
 
   /** 表の行を上から順に並べたもの（Shift+クリックの範囲を数えるため。※行も含む） */
   const flatRows = useMemo(() => {
@@ -1516,8 +1521,19 @@ export default function RoomCalcSheet({
       (row) => row.setId === rangeEnd.setId && row.index === rangeEnd.index,
     );
     if (from < 0 || to < 0) return [];
-    return flatRows.slice(Math.min(from, to), Math.max(from, to) + 1);
-  }, [flatRows, focus, rangeEnd, rangeStart]);
+    return filterRangeRows(
+      flatRows.slice(Math.min(from, to), Math.max(from, to) + 1),
+      sets,
+      visibleSetIds,
+      false,
+    );
+  }, [flatRows, focus, rangeEnd, rangeStart, sets, visibleSetIds]);
+
+  const copyableRangeRows = useMemo(
+    () =>
+      filterRangeRows(rangeRows, sets, visibleSetIds, visibleSetIds !== null),
+    [rangeRows, sets, visibleSetIds],
+  );
 
   /** 選んでいる行かどうか（背景色をつける） */
   const isSelectedRow = useCallback(
@@ -1534,12 +1550,16 @@ export default function RoomCalcSheet({
       );
       return;
     }
+    if (copyableRangeRows.length === 0) {
+      onMessage("タブで絞っているときは※行はコピー・切り取りしません");
+      return;
+    }
     const details: CalcDetail[] = [];
     const lines: CalcLine[] = [];
     const banners: CopiedBanner[] = [];
     const parts: CopiedPart[] = [];
     let lastSetId = "";
-    rangeRows.forEach((row) => {
+    copyableRangeRows.forEach((row) => {
       const set = sets.find((item) => item.id === row.setId);
       if (!set) return;
       // ※行（コメント行）は、何行目の上にあったかを覚えて一緒にコピーする
@@ -1573,7 +1593,8 @@ export default function RoomCalcSheet({
     });
     const source = sets.find(
       (item) =>
-        !isCommentSet(item) && rangeRows.some((row) => row.setId === item.id),
+        !isCommentSet(item) &&
+        copyableRangeRows.some((row) => row.setId === item.id),
     );
     const textRows =
       details.length === 0 ? [] : rowsAsTsv(details, lines).split(/\r?\n/);
@@ -1593,9 +1614,9 @@ export default function RoomCalcSheet({
       parts,
     });
     onMessage(
-      `${rangeRows.length}行をコピーしました（貼り付けたい行にカーソルを置いて上書貼付／挿入貼付）`,
+      `${copyableRangeRows.length}行をコピーしました（貼り付けたい行にカーソルを置いて上書貼付／挿入貼付）`,
     );
-  }, [onMessage, rangeRows, sets]);
+  }, [copyableRangeRows, onMessage, rangeRows.length, sets]);
 
   /** 行コピー（Shift+クリックで複数行を選んでいればその範囲、無ければカーソルの1明細） */
   const copySelection = useCallback(async () => {
@@ -1610,7 +1631,11 @@ export default function RoomCalcSheet({
     const messageSuffix =
       "（貼り付けたい行にカーソルを置いて上書貼付／挿入貼付。元に戻すで戻せます）";
     if (rangeRows.length > 0) {
-      const rows = rangeRows;
+      const rows = copyableRangeRows;
+      if (rows.length === 0) {
+        onMessage("タブで絞っているときは※行はコピー・切り取りしません");
+        return;
+      }
       await copyRows();
       commit(removeSheetRows(sets, rows));
       setRangeEnd(null);
@@ -1628,11 +1653,17 @@ export default function RoomCalcSheet({
       onMessage(`明細「${name}」を計算式ごと切り取りました${messageSuffix}`);
       return;
     }
-    onMessage("切り取る明細の欄を選んでください");
+    onMessage(
+      visibleSetIds !== null && bannerSetId !== null
+        ? "タブで絞っているときは※行はコピー・切り取りしません"
+        : "切り取る明細の欄を選んでください",
+    );
   }, [
+    bannerSetId,
     commit,
     copyRow,
     copyRows,
+    copyableRangeRows,
     currentDetail,
     currentSet,
     focus,
@@ -1640,6 +1671,7 @@ export default function RoomCalcSheet({
     onMessage,
     rangeRows,
     sets,
+    visibleSetIds,
   ]);
 
   /**
@@ -2470,6 +2502,17 @@ export default function RoomCalcSheet({
           e.preventDefault();
           // Shift+クリックで範囲を選んでいればその範囲、無ければカーソルの1行
           void copySelection();
+        } else if (letter === "x") {
+          if (cellRange) return;
+          if ((window.getSelection()?.toString() ?? "") !== "") return;
+          const active = document.activeElement;
+          if (
+            active instanceof HTMLInputElement &&
+            active.selectionStart !== active.selectionEnd
+          )
+            return;
+          e.preventDefault();
+          void cutSelection();
         } else if (letter === "v" && e.shiftKey) {
           e.preventDefault();
           void paste("insert").catch(() =>

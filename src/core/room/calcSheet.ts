@@ -320,6 +320,25 @@ export function tabInsertIndex(sets: CalcSet[], setIds: string[]): number {
   return lastIndex < 0 ? sets.length : lastIndex + 1;
 }
 
+/** 選択範囲を表示中のセットに絞り、必要なときだけ※行を外す */
+export function filterRangeRows(
+  rows: { setId: string; index: number }[],
+  sets: CalcSet[],
+  visibleSetIds: string[] | null,
+  dropBanners: boolean,
+): { setId: string; index: number }[] {
+  if (visibleSetIds === null) return rows;
+  const visibleIds = new Set(visibleSetIds);
+  const bannerIds = dropBanners
+    ? new Set(sets.filter(isCommentSet).map((set) => set.id))
+    : null;
+  return rows.filter(
+    (row) =>
+      visibleIds.has(row.setId) &&
+      (bannerIds === null || !bannerIds.has(row.setId)),
+  );
+}
+
 /**
  * ※行をすべて独立した1行（コメント行）にそろえる。
  * 古いデータにはセットに付いた※行があるので、そのセットの上の行として切り離す。
