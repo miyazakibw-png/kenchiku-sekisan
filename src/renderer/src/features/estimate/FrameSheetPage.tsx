@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import type {
   EstimateRowDraft,
   Fitting,
@@ -72,6 +72,7 @@ import RoomCalcSheet, {
   type CalcDetailJump,
   type CalcFocus,
 } from "./RoomCalcSheet";
+import { UpperSplitter, useUpperSplitter } from "./upperSplitter";
 import PickInput from "../../components/PickInput";
 import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import DrawingSourcePicker from "./DrawingSourcePicker";
@@ -109,6 +110,20 @@ interface Props {
 
 /** レイアウト：部屋を並べる／軸組：線を引く／確認：拾う線と数量根拠を見る */
 type FrameMode = "layout" | "frame" | "check";
+
+function FrameSide({
+  pinned,
+  children,
+}: {
+  pinned: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return pinned ? (
+    <div className="frame-side">{children}</div>
+  ) : (
+    <Fragment>{children}</Fragment>
+  );
+}
 
 const MODE_LABEL: Record<FrameMode, string> = {
   layout: "レイアウト",
@@ -338,6 +353,17 @@ export default function FrameSheetPage({
   const [fitTrace, setFitTrace] = useState(false);
   /** 建物レイアウトを画面いっぱいの別窓で開く */
   const [expanded, setExpanded] = useState(false);
+  const upperSplitter = useUpperSplitter({
+    storageKey:
+      mode === "layout"
+        ? "frame-sheet-upper-height-layout-v1"
+        : "frame-sheet-upper-height-v1",
+    initialHeight:
+      mode === "layout"
+        ? window.innerHeight * 0.5
+        : window.innerHeight * 0.33 + 22,
+    disabled: expanded || printMode,
+  });
   /** 大きく開いたときに「置ける部屋」の表を出すか（消すと図を広く使える） */
   const [showRoomList, setShowRoomList] = useState(false);
   /** 吸着の幅（mm）。部屋ごとの寸法の食い違いをここで調整する */
@@ -3234,17 +3260,25 @@ export default function FrameSheetPage({
     </>
   );
 
+  const pinnedUpper = !expanded && !printMode;
+
   /** 上段（レイアウト図・軸組の表）。印刷では紙の1枚目に入れる */
   const upperArea = (
     <div
       className={[
         "upper",
+        pinnedUpper ? "resizable fixed-upper" : "",
         mode === "layout" ? "layout-mode" : "",
         expanded ? "layout-popup" : "",
         expanded && manualOnly ? "lines-only" : "",
       ]
         .filter(Boolean)
         .join(" ")}
+      style={
+        pinnedUpper
+          ? ({ height: `${upperSplitter.height}px` } as CSSProperties)
+          : undefined
+      }
     >
       <section className="drawing">
         <div className="section-bar">
@@ -3919,480 +3953,146 @@ export default function FrameSheetPage({
         </div>
       </section>
 
-      {showRoomTables && (
-        <section className="rooms">
-          <div className="section-bar">
-            <span>置ける部屋（部屋計算書を作った部屋）</span>
-          </div>
-          {
-            <table className="grid">
-              <tbody>
-                {rooms.map((room) => (
-                  <tr key={room.estimateRowId}>
-                    <td>
-                      {onOpenRoomSheet ? (
-                        <button
-                          type="button"
-                          className="room-link"
-                          title="この部屋の計算書を開きます（寸法の直しはそちらで）"
-                          onClick={() => onOpenRoomSheet(room.estimateRowId)}
-                        >
-                          {room.roomName || "（部屋名なし）"}
-                        </button>
-                      ) : (
-                        room.roomName || "（部屋名なし）"
-                      )}
-                    </td>
-                    <td className="num">
-                      {formatNumber(room.ceilingHeight, 2)}
-                    </td>
-                    <td>
-                      <button type="button" onClick={() => addPlacement(room)}>
-                        ＋ 置く
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          }
-          {placements.length > 0 && (
-            <table className="grid">
-              <thead>
-                <tr>
-                  <th>配置した部屋</th>
-                  <th className="num">X</th>
-                  <th className="num">Y</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {placements.map((placement) => (
-                  <tr
-                    key={placement.id}
-                    className={
-                      selectedPlacementId === placement.id ? "selected" : ""
-                    }
-                    onClick={() => setSelectedPlacementId(placement.id)}
-                  >
-                    <td style={{ color: placement.color }}>
-                      {onOpenRoomSheet ? (
-                        <button
-                          type="button"
-                          className="room-link"
-                          style={{ color: placement.color }}
-                          title="この部屋の計算書を開きます（寸法の直しはそちらで）"
-                          onClick={() =>
-                            onOpenRoomSheet(placement.estimateRowId)
-                          }
-                        >
-                          {placement.roomName}
-                        </button>
-                      ) : (
-                        placement.roomName
-                      )}
-                    </td>
-                    {(["x", "y"] as const).map((axis) => (
-                      <td key={axis}>
-                        <input
-                          className="num"
-                          key={`${axis}-${placement[axis]}`}
-                          defaultValue={formatNumber(placement[axis], 2)}
-                          onBlur={(e) => {
-                            const value = Number(e.target.value);
-                            if (!Number.isFinite(value)) return;
-                            pushDiagram();
-                            setPlacements((current) =>
-                              current.map((each) =>
-                                each.id === placement.id
-                                  ? { ...each, [axis]: value }
-                                  : each,
-                              ),
-                            );
-                          }}
-                        />
-                      </td>
-                    ))}
-                    <td>
-                      <button
-                        type="button"
-                        title="レイアウトから外します（部屋計算書は消えません）"
-                        onClick={() => {
-                          pushDiagram();
-                          setPlacements((current) =>
-                            current.filter((each) => each.id !== placement.id),
-                          );
-                        }}
-                      >
-                        🗑
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-      )}
-
-      {showKinds && !printMode && (
-        <section className="rooms frame-kinds">
-          <div className="section-bar">
-            <span>軸組種類（名前と色。図の線と表の色が合います）</span>
-          </div>
-          <p className="totals">
-            図の線を
-            Ctrl＋クリック、または表の左の□で選んでから、下の「この種類にする」を押すとまとめて色が付きます
-          </p>
-          <table className="grid">
-            <tbody>
-              {kinds.map((kind, index) => (
-                <tr key={kind.id}>
-                  <td className="no">{index + 1}</td>
-                  <td>
-                    <input
-                      value={kind.name}
-                      onFocus={pushDiagram}
-                      onChange={(e) =>
-                        setKinds((current) =>
-                          current.map((each) =>
-                            each.id === kind.id
-                              ? { ...each, name: e.target.value }
-                              : each,
-                          ),
-                        )
-                      }
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="color"
-                      className="kind-color"
-                      value={kind.color}
-                      onFocus={pushDiagram}
-                      onChange={(e) =>
-                        setKinds((current) =>
-                          current.map((each) =>
-                            each.id === kind.id
-                              ? { ...each, color: e.target.value }
-                              : each,
-                          ),
-                        )
-                      }
-                    />
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      title="選んでいる線をこの軸組種類にします"
-                      onClick={() => applyKindToChecked(kind.id)}
-                    >
-                      この種類にする
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {!printMode && checkedIds.length > 0 && (
-        <section className="rooms kind-apply">
-          <div className="section-bar">
-            <span>選んだ線 {checkedIds.length} 本</span>
-            <select
-              value=""
-              title="選んだ線にまとめて軸組種類を付けます"
-              onChange={(e) => {
-                if (e.target.value === "") return;
-                applyKindToChecked(
-                  e.target.value === "none" ? "" : e.target.value,
-                );
-              }}
-            >
-              <option value="">まとめて種類を付ける…</option>
-              {kinds.map((kind) => (
-                <option key={kind.id} value={kind.id}>
-                  {kind.name}
-                </option>
-              ))}
-              <option value="none">（種類なし）</option>
-            </select>
-            <button type="button" onClick={() => setCheckedIds([])}>
-              選び直す
-            </button>
-          </div>
-        </section>
-      )}
-
-      {!expanded &&
-        kindGroups.map((group) => (
-          <section className="rooms lines-kind" key={`kind-${group.id}`}>
+      <FrameSide pinned={pinnedUpper}>
+        {showRoomTables && (
+          <section className="rooms">
             <div className="section-bar">
-              <span>
-                <span
-                  className="kind-chip"
-                  style={{ background: group.color }}
-                />
-                {group.name}（たて・よこまとめて{group.results.length}本）
-              </span>
+              <span>置ける部屋（部屋計算書を作った部屋）</span>
             </div>
-            <table className="grid">
-              {kindTableHead}
-              <tbody>
-                {kindTotalRow(group)}
-                {kindLineRows(group)}
-              </tbody>
-            </table>
-            {kindTotalsNote(group)}
-          </section>
-        ))}
-
-      {expanded && kindGroups.length > 0 && (
-        <section className="rooms lines-kind lines-all">
-          <div className="section-bar">
-            <span>
-              軸組（引いた線{" "}
-              {kindGroups.reduce(
-                (count, group) => count + group.results.length,
-                0,
-              )}
-              本・色は軸組種類）
-            </span>
-          </div>
-          <table className="grid">
-            {kindTableHead}
-            <tbody>
-              {kindGroups.map((group) => (
-                <Fragment key={`all-${group.id}`}>
-                  {kindTotalRow(group)}
-                  {kindLineRows(group)}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {!printMode && mode !== "layout" && (
-        <section className="symbols">
-          <div className="section-bar">
-            <span>記号（クリックでコピー：計算式に使えます）</span>
-          </div>
-          <table className="grid two-up">
-            <tbody>
-              {symbolPairs.map(([left, right]) => (
-                <tr key={left.symbol}>
-                  <td className="symbol" onClick={() => useSymbol(left.symbol)}>
-                    {left.symbol}
-                  </td>
-                  <td className="label" onClick={() => useSymbol(left.symbol)}>
-                    {left.label}
-                  </td>
-                  <td className="num" onClick={() => useSymbol(left.symbol)}>
-                    {formatNumber(left.value, 2)}
-                  </td>
-                  <td
-                    className="symbol"
-                    onClick={() => right && useSymbol(right.symbol)}
-                  >
-                    {right?.symbol ?? ""}
-                  </td>
-                  <td
-                    className="label"
-                    onClick={() => right && useSymbol(right.symbol)}
-                  >
-                    {right?.label ?? ""}
-                  </td>
-                  <td
-                    className="num"
-                    onClick={() => right && useSymbol(right.symbol)}
-                  >
-                    {right ? formatNumber(right.value, 2) : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {!printMode && mode !== "layout" && (
-        <section className="frame-lines">
-          <div className="section-bar">
-            <span>軸組寸法表（拾わない線はチェックを外します）</span>
-            {shared.length > 0 && (
-              <span className="shared-note">
-                重なっている壁が{shared.length}
-                か所あります（確認モードで共有を決められます）
-              </span>
-            )}
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th className="no">No</th>
-                <th>部屋・壁</th>
-                <th className="num">長さ</th>
-                <th>壁種</th>
-                <th>サイズ種類</th>
-                <th className="num">施工高さ</th>
-                <th className="num">面積</th>
-                <th className="pick">拾う</th>
-                <th>備考</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {quantities.lines.map((result, index) => {
-                const line = result.line;
-                return (
-                  <tr
-                    key={line.id}
-                    className={[
-                      selectedLineId === line.id ? "selected" : "",
-                      isPickedUp(line) ? "" : "skip",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onClick={() => setSelectedLineId(line.id)}
-                  >
-                    <td className="no">{index + 1}</td>
-                    <td>
-                      {line.label}
-                      {line.perimeter ? "（外周）" : ""}
-                      {line.sharedWithId !== null ? "（共有）" : ""}
-                    </td>
-                    <td className="num">{formatNumber(line.length, 2)}</td>
-                    <td>
-                      <input
-                        lang="ja"
-                        defaultValue={line.wallKind}
-                        onBlur={(e) =>
-                          updateAttribute(line.id, {
-                            wallKind: e.target.value,
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        lang="ja"
-                        defaultValue={line.sizeKind}
-                        onBlur={(e) =>
-                          updateAttribute(line.id, {
-                            sizeKind: e.target.value,
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="num"
-                        defaultValue={
-                          line.workHeight === null
-                            ? ""
-                            : formatNumber(line.workHeight, 2)
-                        }
-                        placeholder={formatNumber(workHeight, 2)}
-                        title="空欄なら全体の施工高さを使います"
-                        onBlur={(e) => {
-                          const text = e.target.value.trim();
-                          updateAttribute(line.id, {
-                            workHeight: text === "" ? null : Number(text),
-                          });
-                        }}
-                      />
-                    </td>
-                    <td className="num">{formatNumber(result.area, 2)}</td>
-                    <td className="pick">
-                      <input
-                        type="checkbox"
-                        checked={line.pickup}
-                        onChange={(e) =>
-                          updateAttribute(line.id, {
-                            pickup: e.target.checked,
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        lang="ja"
-                        defaultValue={line.note}
-                        onBlur={(e) =>
-                          updateAttribute(line.id, { note: e.target.value })
-                        }
-                      />
-                    </td>
-                    <td>
-                      {line.source === "manual" && (
+            {
+              <table className="grid">
+                <tbody>
+                  {rooms.map((room) => (
+                    <tr key={room.estimateRowId}>
+                      <td>
+                        {onOpenRoomSheet ? (
+                          <button
+                            type="button"
+                            className="room-link"
+                            title="この部屋の計算書を開きます（寸法の直しはそちらで）"
+                            onClick={() => onOpenRoomSheet(room.estimateRowId)}
+                          >
+                            {room.roomName || "（部屋名なし）"}
+                          </button>
+                        ) : (
+                          room.roomName || "（部屋名なし）"
+                        )}
+                      </td>
+                      <td className="num">
+                        {formatNumber(room.ceilingHeight, 2)}
+                      </td>
+                      <td>
+                        <button type="button" onClick={() => addPlacement(room)}>
+                          ＋ 置く
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            }
+            {placements.length > 0 && (
+              <table className="grid">
+                <thead>
+                  <tr>
+                    <th>配置した部屋</th>
+                    <th className="num">X</th>
+                    <th className="num">Y</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {placements.map((placement) => (
+                    <tr
+                      key={placement.id}
+                      className={
+                        selectedPlacementId === placement.id ? "selected" : ""
+                      }
+                      onClick={() => setSelectedPlacementId(placement.id)}
+                    >
+                      <td style={{ color: placement.color }}>
+                        {onOpenRoomSheet ? (
+                          <button
+                            type="button"
+                            className="room-link"
+                            style={{ color: placement.color }}
+                            title="この部屋の計算書を開きます（寸法の直しはそちらで）"
+                            onClick={() =>
+                              onOpenRoomSheet(placement.estimateRowId)
+                            }
+                          >
+                            {placement.roomName}
+                          </button>
+                        ) : (
+                          placement.roomName
+                        )}
+                      </td>
+                      {(["x", "y"] as const).map((axis) => (
+                        <td key={axis}>
+                          <input
+                            className="num"
+                            key={`${axis}-${placement[axis]}`}
+                            defaultValue={formatNumber(placement[axis], 2)}
+                            onBlur={(e) => {
+                              const value = Number(e.target.value);
+                              if (!Number.isFinite(value)) return;
+                              pushDiagram();
+                              setPlacements((current) =>
+                                current.map((each) =>
+                                  each.id === placement.id
+                                    ? { ...each, [axis]: value }
+                                    : each,
+                                ),
+                              );
+                            }}
+                          />
+                        </td>
+                      ))}
+                      <td>
                         <button
                           type="button"
+                          title="レイアウトから外します（部屋計算書は消えません）"
                           onClick={() => {
                             pushDiagram();
-                            setManualLines((current) =>
-                              current.filter((each) => each.id !== line.id),
+                            setPlacements((current) =>
+                              current.filter((each) => each.id !== placement.id),
                             );
                           }}
                         >
                           🗑
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="totals">
-            軸組長さ {formatNumber(quantities.length, 2)}／軸組面積{" "}
-            {formatNumber(quantities.area, 2)}／建具面積（減）{" "}
-            {formatNumber(quantities.fittingArea, 2)}／開口補強{" "}
-            {formatNumber(quantities.reinforcement, 2)}
-          </p>
-        </section>
-      )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
 
-      {!printMode && mode !== "layout" && (
-        <section className="frame-fittings">
-          <div className="section-bar">
-            <span>この軸組の建具（開口の差し引きと開口部補強に使います）</span>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>記号</th>
-                <th className="num">数</th>
-                <th>付く軸組ライン</th>
-                <th className="num">面積</th>
-                <th>補強種類</th>
-                <th className="num">横補強</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {frameFittings.map((item, index) => {
-                const resolved = resolvedFittings[index];
-                const height =
-                  lines.find((line) => line.id === item.lineId)?.workHeight ??
-                  workHeight;
-                return (
-                  <tr key={item.id}>
+        {showKinds && !printMode && (
+          <section className="rooms frame-kinds">
+            <div className="section-bar">
+              <span>軸組種類（名前と色。図の線と表の色が合います）</span>
+            </div>
+            <p className="totals">
+              図の線を
+              Ctrl＋クリック、または表の左の□で選んでから、下の「この種類にする」を押すとまとめて色が付きます
+            </p>
+            <table className="grid">
+              <tbody>
+                {kinds.map((kind, index) => (
+                  <tr key={kind.id}>
+                    <td className="no">{index + 1}</td>
                     <td>
-                      <PickInput
-                        entries={fittingPickOptions}
-                        halfWidth
-                        popupColumns={FITTING_PICK_COLUMNS}
-                        value={item.symbol}
-                        commitOnBlur
+                      <input
+                        value={kind.name}
                         onFocus={pushDiagram}
-                        onCommit={(text) =>
-                          setFrameFittings((current) =>
+                        onChange={(e) =>
+                          setKinds((current) =>
                             current.map((each) =>
-                              each.id === item.id
-                                ? { ...each, symbol: text.trim() }
+                              each.id === kind.id
+                                ? { ...each, name: e.target.value }
                                 : each,
                             ),
                           )
@@ -4401,242 +4101,578 @@ export default function FrameSheetPage({
                     </td>
                     <td>
                       <input
-                        className="num"
-                        defaultValue={String(item.multiplier)}
+                        type="color"
+                        className="kind-color"
+                        value={kind.color}
                         onFocus={pushDiagram}
-                        onBlur={(e) => {
-                          const value = Number(e.target.value);
-                          if (!Number.isFinite(value)) return;
-                          setFrameFittings((current) =>
+                        onChange={(e) =>
+                          setKinds((current) =>
                             current.map((each) =>
-                              each.id === item.id
-                                ? { ...each, multiplier: value }
+                              each.id === kind.id
+                                ? { ...each, color: e.target.value }
                                 : each,
                             ),
-                          );
-                        }}
+                          )
+                        }
                       />
                     </td>
                     <td>
-                      <select
-                        value={item.lineId ?? ""}
-                        onChange={(e) => {
-                          pushDiagram();
-                          setFrameFittings((current) =>
-                            current.map((each) =>
-                              each.id === item.id
-                                ? {
-                                    ...each,
-                                    lineId:
-                                      e.target.value === ""
-                                        ? null
-                                        : e.target.value,
-                                  }
-                                : each,
-                            ),
-                          );
-                        }}
-                      >
-                        <option value="">指定なし（合計から減）</option>
-                        {lines.map((line) => (
-                          <option key={line.id} value={line.id}>
-                            {line.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="num">
-                      {formatNumber(resolved?.area ?? null, 2)}
-                    </td>
-                    <td>
-                      {resolved
-                        ? REINFORCEMENT_LABEL[reinforcementKind(resolved)]
-                        : ""}
-                    </td>
-                    <td className="num">
-                      {formatNumber(
-                        resolved ? reinforcementLength(resolved, height) : null,
-                        2,
-                      )}
-                    </td>
-                    <td>
                       <button
                         type="button"
-                        onClick={() => {
-                          pushDiagram();
-                          setFrameFittings((current) =>
-                            current.filter((each) => each.id !== item.id),
-                          );
-                        }}
+                        title="選んでいる線をこの軸組種類にします"
+                        onClick={() => applyKindToChecked(kind.id)}
                       >
-                        🗑
+                        この種類にする
                       </button>
                     </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="note">
-            開口部補強は
-            ①ドア類＝W＋施工高さ×2／②窓類＝W×2＋施工高さ×2／③窓＋ドア等＝W×2−巾木差し引き＋施工高さ×2＋腰高×2
-            で自動判別します（タテ補強筋は施工高さで変わるため算出しません）。計算式では
-            &lt;SD2:RF&gt; で補強長さを使えます。
-          </p>
-        </section>
-      )}
-
-      {!printMode && mode !== "layout" && (
-        <section className="fittings">
-          <div className="section-bar">
-            <span>建具表（クリックで &lt;記号&gt; をコピー）</span>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>記号</th>
-                <th className="num">W</th>
-                <th className="num">H</th>
-                <th className="num">腰高</th>
-                <th className="num">面積</th>
-                <th className="num">横補強</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {fittings.map((fitting) => {
-                const computed = computeFitting(fitting);
-                return (
-                  <tr
-                    key={fitting.id}
-                    onClick={() => insertFittingSymbol(fitting.symbol)}
-                  >
-                    <td>{fitting.symbol}</td>
-                    <td className="num">{formatNumber(fitting.width, 2)}</td>
-                    <td className="num">{formatNumber(fitting.height, 2)}</td>
-                    <td className="num">
-                      {formatNumber(fitting.sillHeight, 2)}
-                    </td>
-                    <td className="num">{formatNumber(computed.area, 2)}</td>
-                    <td className="num">
-                      {formatNumber(
-                        reinforcementLength(
-                          {
-                            width: fitting.width,
-                            sillHeight: fitting.sillHeight,
-                            baseboardDeduction: computed.baseboardDeduction,
-                          },
-                          workHeight,
-                        ),
-                        2,
-                      )}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        title="この軸組の建具へ加える"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          addFrameFitting(fitting.symbol);
-                        }}
-                      >
-                        ＋軸組
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {!printMode && mode === "check" && (
-        <section className="check">
-          <div className="section-bar">
-            <span>確認（壁の共有・数量根拠）</span>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>重なっている壁</th>
-                <th className="num">長さ</th>
-                <th>壁を共有しますか？</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shared.map((pair) => {
-                const keep = lines.find((line) => line.id === pair.keepId);
-                const drop = lines.find((line) => line.id === pair.dropId);
-                const isShared = drop?.sharedWithId === pair.keepId;
-                return (
-                  <tr key={`${pair.keepId}-${pair.dropId}`}>
-                    <td>
-                      {keep?.label} ／ {drop?.label}
-                    </td>
-                    <td className="num">{formatNumber(pair.length, 2)}</td>
-                    <td>
-                      <label>
-                        <input
-                          type="radio"
-                          name={`share-${pair.keepId}-${pair.dropId}`}
-                          checked={isShared}
-                          onChange={() =>
-                            shareWall(pair.keepId, pair.dropId, true)
-                          }
-                        />
-                        はい
-                      </label>
-                      <label>
-                        <input
-                          type="radio"
-                          name={`share-${pair.keepId}-${pair.dropId}`}
-                          checked={!isShared}
-                          onChange={() =>
-                            shareWall(pair.keepId, pair.dropId, false)
-                          }
-                        />
-                        いいえ
-                      </label>
-                    </td>
-                  </tr>
-                );
-              })}
-              {shared.length === 0 && (
-                <tr>
-                  <td colSpan={3}>重なっている壁はありません</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>数量根拠（部屋 → 壁 → 軸組ライン → 数量）</th>
-                <th className="num">長さ</th>
-                <th className="num">面積</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quantities.lines
-                .filter((result) => isPickedUp(result.line))
-                .map((result) => (
-                  <tr key={result.line.id}>
-                    <td>
-                      {result.line.roomName || "（直接入力）"} →{" "}
-                      {result.line.edgeId ?? result.line.id} →{" "}
-                      {result.line.label}
-                    </td>
-                    <td className="num">
-                      {formatNumber(result.line.length, 2)}
-                    </td>
-                    <td className="num">{formatNumber(result.area, 2)}</td>
                   </tr>
                 ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {!printMode && checkedIds.length > 0 && (
+          <section className="rooms kind-apply">
+            <div className="section-bar">
+              <span>選んだ線 {checkedIds.length} 本</span>
+              <select
+                value=""
+                title="選んだ線にまとめて軸組種類を付けます"
+                onChange={(e) => {
+                  if (e.target.value === "") return;
+                  applyKindToChecked(
+                    e.target.value === "none" ? "" : e.target.value,
+                  );
+                }}
+              >
+                <option value="">まとめて種類を付ける…</option>
+                {kinds.map((kind) => (
+                  <option key={kind.id} value={kind.id}>
+                    {kind.name}
+                  </option>
+                ))}
+                <option value="none">（種類なし）</option>
+              </select>
+              <button type="button" onClick={() => setCheckedIds([])}>
+                選び直す
+              </button>
+            </div>
+          </section>
+        )}
+
+        {!expanded &&
+          kindGroups.map((group) => (
+            <section className="rooms lines-kind" key={`kind-${group.id}`}>
+              <div className="section-bar">
+                <span>
+                  <span
+                    className="kind-chip"
+                    style={{ background: group.color }}
+                  />
+                  {group.name}（たて・よこまとめて{group.results.length}本）
+                </span>
+              </div>
+              <table className="grid">
+                {kindTableHead}
+                <tbody>
+                  {kindTotalRow(group)}
+                  {kindLineRows(group)}
+                </tbody>
+              </table>
+              {kindTotalsNote(group)}
+            </section>
+          ))}
+
+        {expanded && kindGroups.length > 0 && (
+          <section className="rooms lines-kind lines-all">
+            <div className="section-bar">
+              <span>
+                軸組（引いた線{" "}
+                {kindGroups.reduce(
+                  (count, group) => count + group.results.length,
+                  0,
+                )}
+                本・色は軸組種類）
+              </span>
+            </div>
+            <table className="grid">
+              {kindTableHead}
+              <tbody>
+                {kindGroups.map((group) => (
+                  <Fragment key={`all-${group.id}`}>
+                    {kindTotalRow(group)}
+                    {kindLineRows(group)}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {!printMode && mode !== "layout" && (
+          <section className="symbols">
+            <div className="section-bar">
+              <span>記号（クリックでコピー：計算式に使えます）</span>
+            </div>
+            <table className="grid two-up">
+              <tbody>
+                {symbolPairs.map(([left, right]) => (
+                  <tr key={left.symbol}>
+                    <td className="symbol" onClick={() => useSymbol(left.symbol)}>
+                      {left.symbol}
+                    </td>
+                    <td className="label" onClick={() => useSymbol(left.symbol)}>
+                      {left.label}
+                    </td>
+                    <td className="num" onClick={() => useSymbol(left.symbol)}>
+                      {formatNumber(left.value, 2)}
+                    </td>
+                    <td
+                      className="symbol"
+                      onClick={() => right && useSymbol(right.symbol)}
+                    >
+                      {right?.symbol ?? ""}
+                    </td>
+                    <td
+                      className="label"
+                      onClick={() => right && useSymbol(right.symbol)}
+                    >
+                      {right?.label ?? ""}
+                    </td>
+                    <td
+                      className="num"
+                      onClick={() => right && useSymbol(right.symbol)}
+                    >
+                      {right ? formatNumber(right.value, 2) : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {!printMode && mode !== "layout" && (
+          <section className="frame-lines">
+            <div className="section-bar">
+              <span>軸組寸法表（拾わない線はチェックを外します）</span>
+              {shared.length > 0 && (
+                <span className="shared-note">
+                  重なっている壁が{shared.length}
+                  か所あります（確認モードで共有を決められます）
+                </span>
+              )}
+            </div>
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th className="no">No</th>
+                  <th>部屋・壁</th>
+                  <th className="num">長さ</th>
+                  <th>壁種</th>
+                  <th>サイズ種類</th>
+                  <th className="num">施工高さ</th>
+                  <th className="num">面積</th>
+                  <th className="pick">拾う</th>
+                  <th>備考</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {quantities.lines.map((result, index) => {
+                  const line = result.line;
+                  return (
+                    <tr
+                      key={line.id}
+                      className={[
+                        selectedLineId === line.id ? "selected" : "",
+                        isPickedUp(line) ? "" : "skip",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={() => setSelectedLineId(line.id)}
+                    >
+                      <td className="no">{index + 1}</td>
+                      <td>
+                        {line.label}
+                        {line.perimeter ? "（外周）" : ""}
+                        {line.sharedWithId !== null ? "（共有）" : ""}
+                      </td>
+                      <td className="num">{formatNumber(line.length, 2)}</td>
+                      <td>
+                        <input
+                          lang="ja"
+                          defaultValue={line.wallKind}
+                          onBlur={(e) =>
+                            updateAttribute(line.id, {
+                              wallKind: e.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          lang="ja"
+                          defaultValue={line.sizeKind}
+                          onBlur={(e) =>
+                            updateAttribute(line.id, {
+                              sizeKind: e.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="num"
+                          defaultValue={
+                            line.workHeight === null
+                              ? ""
+                              : formatNumber(line.workHeight, 2)
+                          }
+                          placeholder={formatNumber(workHeight, 2)}
+                          title="空欄なら全体の施工高さを使います"
+                          onBlur={(e) => {
+                            const text = e.target.value.trim();
+                            updateAttribute(line.id, {
+                              workHeight: text === "" ? null : Number(text),
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className="num">{formatNumber(result.area, 2)}</td>
+                      <td className="pick">
+                        <input
+                          type="checkbox"
+                          checked={line.pickup}
+                          onChange={(e) =>
+                            updateAttribute(line.id, {
+                              pickup: e.target.checked,
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          lang="ja"
+                          defaultValue={line.note}
+                          onBlur={(e) =>
+                            updateAttribute(line.id, { note: e.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        {line.source === "manual" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pushDiagram();
+                              setManualLines((current) =>
+                                current.filter((each) => each.id !== line.id),
+                              );
+                            }}
+                          >
+                            🗑
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="totals">
+              軸組長さ {formatNumber(quantities.length, 2)}／軸組面積{" "}
+              {formatNumber(quantities.area, 2)}／建具面積（減）{" "}
+              {formatNumber(quantities.fittingArea, 2)}／開口補強{" "}
+              {formatNumber(quantities.reinforcement, 2)}
+            </p>
+          </section>
+        )}
+
+        {!printMode && mode !== "layout" && (
+          <section className="frame-fittings">
+            <div className="section-bar">
+              <span>この軸組の建具（開口の差し引きと開口部補強に使います）</span>
+            </div>
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>記号</th>
+                  <th className="num">数</th>
+                  <th>付く軸組ライン</th>
+                  <th className="num">面積</th>
+                  <th>補強種類</th>
+                  <th className="num">横補強</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {frameFittings.map((item, index) => {
+                  const resolved = resolvedFittings[index];
+                  const height =
+                    lines.find((line) => line.id === item.lineId)?.workHeight ??
+                    workHeight;
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <PickInput
+                          entries={fittingPickOptions}
+                          halfWidth
+                          popupColumns={FITTING_PICK_COLUMNS}
+                          value={item.symbol}
+                          commitOnBlur
+                          onFocus={pushDiagram}
+                          onCommit={(text) =>
+                            setFrameFittings((current) =>
+                              current.map((each) =>
+                                each.id === item.id
+                                  ? { ...each, symbol: text.trim() }
+                                  : each,
+                              ),
+                            )
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="num"
+                          defaultValue={String(item.multiplier)}
+                          onFocus={pushDiagram}
+                          onBlur={(e) => {
+                            const value = Number(e.target.value);
+                            if (!Number.isFinite(value)) return;
+                            setFrameFittings((current) =>
+                              current.map((each) =>
+                                each.id === item.id
+                                  ? { ...each, multiplier: value }
+                                  : each,
+                              ),
+                            );
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <select
+                          value={item.lineId ?? ""}
+                          onChange={(e) => {
+                            pushDiagram();
+                            setFrameFittings((current) =>
+                              current.map((each) =>
+                                each.id === item.id
+                                  ? {
+                                      ...each,
+                                      lineId:
+                                        e.target.value === ""
+                                          ? null
+                                          : e.target.value,
+                                    }
+                                  : each,
+                              ),
+                            );
+                          }}
+                        >
+                          <option value="">指定なし（合計から減）</option>
+                          {lines.map((line) => (
+                            <option key={line.id} value={line.id}>
+                              {line.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="num">
+                        {formatNumber(resolved?.area ?? null, 2)}
+                      </td>
+                      <td>
+                        {resolved
+                          ? REINFORCEMENT_LABEL[reinforcementKind(resolved)]
+                          : ""}
+                      </td>
+                      <td className="num">
+                        {formatNumber(
+                          resolved ? reinforcementLength(resolved, height) : null,
+                          2,
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pushDiagram();
+                            setFrameFittings((current) =>
+                              current.filter((each) => each.id !== item.id),
+                            );
+                          }}
+                        >
+                          🗑
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="note">
+              開口部補強は
+              ①ドア類＝W＋施工高さ×2／②窓類＝W×2＋施工高さ×2／③窓＋ドア等＝W×2−巾木差し引き＋施工高さ×2＋腰高×2
+              で自動判別します（タテ補強筋は施工高さで変わるため算出しません）。計算式では
+              &lt;SD2:RF&gt; で補強長さを使えます。
+            </p>
+          </section>
+        )}
+
+        {!printMode && mode !== "layout" && (
+          <section className="fittings">
+            <div className="section-bar">
+              <span>建具表（クリックで &lt;記号&gt; をコピー）</span>
+            </div>
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>記号</th>
+                  <th className="num">W</th>
+                  <th className="num">H</th>
+                  <th className="num">腰高</th>
+                  <th className="num">面積</th>
+                  <th className="num">横補強</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {fittings.map((fitting) => {
+                  const computed = computeFitting(fitting);
+                  return (
+                    <tr
+                      key={fitting.id}
+                      onClick={() => insertFittingSymbol(fitting.symbol)}
+                    >
+                      <td>{fitting.symbol}</td>
+                      <td className="num">{formatNumber(fitting.width, 2)}</td>
+                      <td className="num">{formatNumber(fitting.height, 2)}</td>
+                      <td className="num">
+                        {formatNumber(fitting.sillHeight, 2)}
+                      </td>
+                      <td className="num">{formatNumber(computed.area, 2)}</td>
+                      <td className="num">
+                        {formatNumber(
+                          reinforcementLength(
+                            {
+                              width: fitting.width,
+                              sillHeight: fitting.sillHeight,
+                              baseboardDeduction: computed.baseboardDeduction,
+                            },
+                            workHeight,
+                          ),
+                          2,
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          title="この軸組の建具へ加える"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addFrameFitting(fitting.symbol);
+                          }}
+                        >
+                          ＋軸組
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {!printMode && mode === "check" && (
+          <section className="check">
+            <div className="section-bar">
+              <span>確認（壁の共有・数量根拠）</span>
+            </div>
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>重なっている壁</th>
+                  <th className="num">長さ</th>
+                  <th>壁を共有しますか？</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shared.map((pair) => {
+                  const keep = lines.find((line) => line.id === pair.keepId);
+                  const drop = lines.find((line) => line.id === pair.dropId);
+                  const isShared = drop?.sharedWithId === pair.keepId;
+                  return (
+                    <tr key={`${pair.keepId}-${pair.dropId}`}>
+                      <td>
+                        {keep?.label} ／ {drop?.label}
+                      </td>
+                      <td className="num">{formatNumber(pair.length, 2)}</td>
+                      <td>
+                        <label>
+                          <input
+                            type="radio"
+                            name={`share-${pair.keepId}-${pair.dropId}`}
+                            checked={isShared}
+                            onChange={() =>
+                              shareWall(pair.keepId, pair.dropId, true)
+                            }
+                          />
+                          はい
+                        </label>
+                        <label>
+                          <input
+                            type="radio"
+                            name={`share-${pair.keepId}-${pair.dropId}`}
+                            checked={!isShared}
+                            onChange={() =>
+                              shareWall(pair.keepId, pair.dropId, false)
+                            }
+                          />
+                          いいえ
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {shared.length === 0 && (
+                  <tr>
+                    <td colSpan={3}>重なっている壁はありません</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>数量根拠（部屋 → 壁 → 軸組ライン → 数量）</th>
+                  <th className="num">長さ</th>
+                  <th className="num">面積</th>
+                </tr>
+              </thead>
+              <tbody>
+                {quantities.lines
+                  .filter((result) => isPickedUp(result.line))
+                  .map((result) => (
+                    <tr key={result.line.id}>
+                      <td>
+                        {result.line.roomName || "（直接入力）"} →{" "}
+                        {result.line.edgeId ?? result.line.id} →{" "}
+                        {result.line.label}
+                      </td>
+                      <td className="num">
+                        {formatNumber(result.line.length, 2)}
+                      </td>
+                      <td className="num">{formatNumber(result.area, 2)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </FrameSide>
     </div>
   );
 
@@ -4652,8 +4688,11 @@ export default function FrameSheetPage({
     );
 
   return (
-    <div className="room-sheet-page frame-sheet-page">
-      <div className="toolbar">
+    <div
+      className="room-sheet-page frame-sheet-page upper-splitter-page"
+      ref={upperSplitter.pageRef}
+    >
+      <div className="toolbar" ref={upperSplitter.toolbarRef}>
         <button type="button" onClick={closePage}>
           ← 部位別入力表へ
         </button>
@@ -4708,6 +4747,10 @@ export default function FrameSheetPage({
       </div>
 
       {upperArea}
+      <UpperSplitter
+        controller={upperSplitter}
+        disabled={expanded || printMode}
+      />
 
       {importPicker && !printMode && (
         <DrawingSourcePicker
@@ -4869,7 +4912,7 @@ export default function FrameSheetPage({
         </section>
       )}
 
-      <p className="hint">
+      <p className="hint" ref={upperSplitter.hintRef}>
         軸組は部屋計算書の平面図を並べて拾います。外周に乗っている線には（外周）と印を付けるので、拾わない線はチェックを外します。
         部屋の壁は表面の壁なので、施工高さを直すと全体が再計算されます。下段の計算式では
         AL・AA（軸組長さ・面積）、AL1・AA1（線ごと）、&lt;SD2&gt;（建具面積）、&lt;SD2:RF&gt;（開口補強）が使えます。

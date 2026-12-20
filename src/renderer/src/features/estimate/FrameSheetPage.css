@@ -8,11 +8,13 @@
 }
 
 /* 表の中身で列が広がらないようにする（列幅は指定どおりに保つ） */
-.frame-sheet-page > .upper > section {
+.frame-sheet-page > .upper > section,
+.frame-sheet-page > .upper > .frame-side > section {
   min-width: 0;
 }
 
-.frame-sheet-page > .upper > section.rooms {
+.frame-sheet-page > .upper > section.rooms,
+.frame-sheet-page > .upper > .frame-side > section.rooms {
   overflow-x: auto;
 }
 
@@ -54,6 +56,68 @@
   grid-template-columns: 54% 23% 23%;
   /* 図を大きく見せるので上段を高くする（今までの1.5倍） */
   max-height: 50vh;
+}
+
+.frame-sheet-page > .upper.fixed-upper {
+  grid-template-columns: minmax(240px, 0.9fr) minmax(600px, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  max-height: none;
+  overflow: hidden;
+}
+
+.frame-sheet-page > .upper.fixed-upper.layout-mode {
+  grid-template-columns: 54% 46%;
+}
+
+.frame-sheet-page > .upper.fixed-upper > .drawing {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.frame-sheet-page > .upper.fixed-upper > .drawing > .section-bar,
+.frame-sheet-page > .upper.fixed-upper .frame-draw-bar {
+  flex: 0 0 auto;
+}
+
+.frame-sheet-page > .upper.fixed-upper .canvas {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  width: 100%;
+}
+
+.frame-sheet-page > .upper.fixed-upper > .frame-side {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: minmax(280px, 0.95fr) minmax(320px, 1.05fr);
+  grid-auto-rows: min-content;
+  gap: 8px;
+  overflow: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.frame-sheet-page > .upper.fixed-upper.layout-mode > .frame-side {
+  grid-template-columns: 1fr 1fr;
+}
+
+.frame-sheet-page > .upper.fixed-upper > .frame-side > section {
+  min-width: 0;
+  min-height: 0;
+}
+
+.frame-sheet-page > .upper.fixed-upper > .frame-side > section > .section-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 /* 別窓では「置ける部屋」も並ぶので4列にする */
@@ -496,7 +560,8 @@
 }
 
 /* せまいときでも右端（🗑）まで見られるようにする */
-.frame-sheet-page > .upper > section.rooms.lines-kind {
+.frame-sheet-page > .upper > section.rooms.lines-kind,
+.frame-sheet-page > .upper > .frame-side > section.rooms.lines-kind {
   overflow: auto;
 }
 
@@ -513,7 +578,8 @@
 }
 
 /* 「選んだ線」パネルは一番右の列に置く（図の上に被らないようにする） */
-.frame-sheet-page > .upper > section.rooms.kind-apply {
+.frame-sheet-page > .upper > section.rooms.kind-apply,
+.frame-sheet-page > .upper > .frame-side > section.rooms.kind-apply {
   grid-column: -2;
 }
 

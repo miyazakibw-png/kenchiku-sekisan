@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -120,6 +121,7 @@ import RoomCalcSheet, {
   type CalcDetailJump,
   type CalcFocus,
 } from "./RoomCalcSheet";
+import { UpperSplitter, useUpperSplitter } from "./upperSplitter";
 import PickInput from "../../components/PickInput";
 import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import { computeFitting } from "../../../../core/fittings/fitting";
@@ -570,6 +572,11 @@ export default function RoomSheetPage({
   const [beamCursor, setBeamCursor] = useState<CeilingPoint | null>(null);
   /** 図を画面いっぱいに開いて、右に寸法入力表だけを出す */
   const [expanded, setExpanded] = useState(false);
+  const upperSplitter = useUpperSplitter({
+    storageKey: "room-sheet-upper-height-v1",
+    initialHeight: window.innerHeight * 0.33 + 22,
+    disabled: expanded || printMode,
+  });
   /**
    * 天井伏図を大きく開いているとき＝天井高さの入力用の表示。
    * 区切られた範囲すべてに番号を出し、同じ高さの境目の線も薄く残す。
@@ -3862,7 +3869,19 @@ export default function RoomSheetPage({
           ? showCeiling
             ? "upper expanded has-ceiling"
             : "upper expanded"
-          : "upper"
+          : printMode
+            ? "upper"
+            : showCeiling
+              ? "upper resizable ceiling-mode"
+              : "upper resizable fixed-height"
+      }
+      style={
+        !expanded && !printMode
+          ? ({
+              height: `${upperSplitter.height}px`,
+              "--upper-height": `${upperSplitter.height}px`,
+            } as CSSProperties)
+          : undefined
       }
     >
       <section className="drawing">
@@ -6198,8 +6217,11 @@ export default function RoomSheetPage({
     );
 
   return (
-    <div className="room-sheet-page">
-      <div className="toolbar">
+    <div
+      className="room-sheet-page upper-splitter-page"
+      ref={upperSplitter.pageRef}
+    >
+      <div className="toolbar" ref={upperSplitter.toolbarRef}>
         <button type="button" onClick={closePage}>
           ← 部位別入力表へ
         </button>
@@ -6256,6 +6278,10 @@ export default function RoomSheetPage({
       </div>
 
       {upperArea}
+      <UpperSplitter
+        controller={upperSplitter}
+        disabled={expanded || printMode}
+      />
 
       <RoomCalcSheet
         sets={lower}
