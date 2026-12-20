@@ -2502,17 +2502,6 @@ export default function RoomCalcSheet({
           e.preventDefault();
           // Shift+クリックで範囲を選んでいればその範囲、無ければカーソルの1行
           void copySelection();
-        } else if (letter === "x") {
-          if (cellRange) return;
-          if ((window.getSelection()?.toString() ?? "") !== "") return;
-          const active = document.activeElement;
-          if (
-            active instanceof HTMLInputElement &&
-            active.selectionStart !== active.selectionEnd
-          )
-            return;
-          e.preventDefault();
-          void cutSelection();
         } else if (letter === "v" && e.shiftKey) {
           e.preventDefault();
           void paste("insert").catch(() =>
