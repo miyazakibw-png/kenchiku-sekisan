@@ -25,6 +25,7 @@ import RoomCalcSheet, {
 import CalcPrintSheet from "../print/CalcPrintSheet";
 import "./RoomSheetPage.css";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 
 interface Props {
   project: ProjectSummary;
@@ -59,6 +60,7 @@ export default function GeneralSheetPage({
   onCeilingHeightChange,
   printMode = false,
 }: Props): JSX.Element {
+  useZoomScreen("sheet:general", !printMode);
   const [sheet, setSheet] = useState<GeneralSheet | null>(null);
   const [lower, setLower] = useState<CalcSet[]>([]);
   const [note, setNote] = useState("");

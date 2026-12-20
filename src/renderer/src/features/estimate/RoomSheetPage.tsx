@@ -122,6 +122,7 @@ import RoomCalcSheet, {
   type CalcFocus,
 } from "./RoomCalcSheet";
 import { UpperSplitter, useUpperSplitter } from "./upperSplitter";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import PickInput from "../../components/PickInput";
 import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import { computeFitting } from "../../../../core/fittings/fitting";
@@ -449,6 +450,7 @@ export default function RoomSheetPage({
   onCeilingHeightChange,
   printMode = false,
 }: Props): JSX.Element {
+  useZoomScreen("sheet:room", !printMode);
   const [sheet, setSheet] = useState<RoomSheet | null>(null);
   const [shape, setShape] = useState<RoomShape>({ edges: [] });
   const [ceilingHeight, setCeilingHeight] = useState<number | null>(

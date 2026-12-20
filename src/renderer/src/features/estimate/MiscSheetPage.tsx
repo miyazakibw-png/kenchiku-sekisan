@@ -27,6 +27,7 @@ import PickInput, { type PickEntry } from "../../components/PickInput";
 import { resolvePartNumberInput } from "./partNumberInput";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import "./RoomCalcSheet.css";
 import "./EstimatePartsPage.css";
 import "./MiscSheetPage.css";
@@ -133,6 +134,7 @@ export default function MiscSheetPage({
   sheetId,
   onBack,
 }: Props): JSX.Element {
+  useZoomScreen("sheet:misc");
   const [sheet, setSheet] = useState<MiscSheet | null>(null);
   const [columns, setColumns] = useState<MiscColumn[]>([]);
   const [rows, setRows] = useState<MiscRow[]>([]);

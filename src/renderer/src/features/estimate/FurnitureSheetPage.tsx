@@ -58,6 +58,7 @@ import {
 } from "./furnitureCells";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import { ask } from "../common/askDialog";
 import "./RoomCalcSheet.css";
 import "./EstimatePartsPage.css";
@@ -442,6 +443,7 @@ export default function FurnitureSheetPage({
   onBack,
   printMode = false,
 }: Props): JSX.Element {
+  useZoomScreen("sheet:furniture", !printMode);
   const [sheet, setSheet] = useState<FurnitureSheet | null>(null);
   const [rows, setRows] = useState<FurnitureRow[]>([]);
   const [columns, setColumns] = useState<FurnitureColumn[]>([]);

@@ -62,6 +62,7 @@ import { resolvePartNumberInput } from "./partNumberInput";
 import { useColumnWidths } from "../../hooks/useColumnWidths";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import "./EstimatePartsPage.css";
 import "./FireproofListPage.css";
 import "./FireproofEstimatePage.css";
@@ -212,6 +213,7 @@ export default function FireproofEstimatePage({
   options,
   onBack,
 }: Props): JSX.Element {
+  useZoomScreen("sheet:fireproof");
   const [recordId, setRecordId] = useState<number | null>(null);
   /** 鉄骨リストの中身（寸法を拾うのに使う。この画面では直さない） */
   const listRef = useRef<{

@@ -51,6 +51,7 @@ import FormworkTransferPage from "../aggregate/FormworkTransferPage";
 import BreakdownPage from "../breakdown/BreakdownPage";
 import PartAggregatePage from "../aggregate/PartAggregatePage";
 import ProjectSummarySheet, { SummarySheetBody } from "./ProjectSummarySheet";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import "./ProjectWorkspacePage.css";
 
 interface Props {
@@ -120,6 +121,7 @@ export default function ProjectWorkspacePage({
   const [showSheet, setShowSheet] = useState(false);
   const [message, setMessage] = useState("");
   const [openedMenu, setOpenedMenu] = useState<string | null>(initialMenu);
+  useZoomScreen(`menu:${openedMenu ?? "home"}`);
   /** 部位別雑・金物入力表の管理表で選んで開いている表 */
   const [miscSheetId, setMiscSheetId] = useState<number | null>(null);
   /** 家具・設備入力表の一覧で選んで開いている表 */

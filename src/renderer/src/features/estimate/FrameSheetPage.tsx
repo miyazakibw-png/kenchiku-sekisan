@@ -74,6 +74,7 @@ import RoomCalcSheet, {
   type CalcFocus,
 } from "./RoomCalcSheet";
 import { UpperSplitter, useUpperSplitter } from "./upperSplitter";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import PickInput from "../../components/PickInput";
 import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import DrawingSourcePicker from "./DrawingSourcePicker";
@@ -237,6 +238,7 @@ export default function FrameSheetPage({
   onWorkHeightChange,
   printMode = false,
 }: Props): JSX.Element {
+  useZoomScreen("sheet:frame", !printMode);
   const [sheet, setSheet] = useState<FrameSheet | null>(null);
   // 印刷は図と拾った線・数量根拠まで出したいので「確認」の並びで出す
   const [mode, setMode] = useState<FrameMode>(printMode ? "check" : "layout");

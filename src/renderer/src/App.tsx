@@ -13,7 +13,11 @@ import { refocusWindow, useInputRecovery } from "./hooks/useInputRecovery";
 import { useImeMode } from "./hooks/useImeMode";
 import { useLineStyles } from "./hooks/useLineStyles";
 import { useStickyHeaders } from "./features/grid/useStickyHeaders";
-import { useDisplayZoom, ZOOM_STEPS } from "./hooks/useDisplayZoom";
+import {
+  useDisplayZoom,
+  useZoomScreen,
+  ZOOM_STEPS,
+} from "./hooks/useDisplayZoom";
 import SettingsPage from "./features/settings/SettingsPage";
 import CalcWindowPage from "./features/estimate/CalcWindowPage";
 
@@ -52,6 +56,7 @@ export default function App(): JSX.Element {
   const calcParentId = calcWindowParentId();
   const [options, setOptions] = useState<MasterOptions | null>(null);
   const [nav, setNav] = useState<NavKey>("projects");
+  useZoomScreen(`nav:${nav}`);
   const [projectName, setProjectName] = useState("");
   const setActiveProjectName = useCallback(
     (name: string) => setProjectName(name),
@@ -103,7 +108,7 @@ export default function App(): JSX.Element {
           </button>
           <label
             className="display-zoom"
-            title="画面全体の表示倍率です（Ctrl＋−／＋でも変えられます。全部のウィンドウに同じ倍率がかかります）"
+            title="この画面の表示倍率です（画面の種類ごとに覚えます。Ctrl＋−／＋でも変えられます）"
           >
             表示
             <select

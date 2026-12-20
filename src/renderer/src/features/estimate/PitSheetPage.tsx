@@ -114,6 +114,7 @@ import "./RoomSheetPage.css";
 import "./PitSheetPage.css";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 
 /** 図（ピット・梁・下敷きの図面）の戻る／やり直しで持つ中身 */
 interface PlanSnapshot {
@@ -319,6 +320,10 @@ export default function PitSheetPage({
   printMode = false,
   sheetName = "ピット計算書",
 }: Props): JSX.Element {
+  useZoomScreen(
+    sheetName === "面積計算書" ? "sheet:area" : "sheet:pit",
+    !printMode,
+  );
   /** 画面の言葉（面積計算書では「ピット」を「各面積」と読み替える） */
   const pitWord = sheetName === "面積計算書" ? "各面積" : "ピット";
   const [sheet, setSheet] = useState<PitSheet | null>(null);
