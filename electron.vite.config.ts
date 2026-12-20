@@ -2,6 +2,7 @@ import { resolve } from 'path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'fs'
+import { inputFontScalePostcss } from "./tools/inputFontScalePostcss";
 
 const { version } = JSON.parse(
   readFileSync(resolve(__dirname, 'package.json'), 'utf-8')
@@ -32,6 +33,11 @@ export default defineConfig({
         '@renderer': resolve(__dirname, 'src/renderer/src'),
         '@shared': resolve(__dirname, 'src/shared')
       }
+    },
+    css: {
+      postcss: {
+        plugins: [inputFontScalePostcss()],
+      },
     },
     build: {
       rollupOptions: {

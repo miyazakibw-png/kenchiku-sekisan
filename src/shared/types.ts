@@ -1225,3 +1225,6 @@ export interface LineStyleSettings {
   thin: LineStyleSetting;
   thick: LineStyleSetting;
 }
+
+/** 入力欄（input/select/textarea）の文字倍率 */
+export type InputFontScale = number;

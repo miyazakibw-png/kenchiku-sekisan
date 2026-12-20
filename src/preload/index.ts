@@ -30,6 +30,7 @@ import type {
   DetailChangeLog,
   EstimateRow,
   ImeMode,
+  InputFontScale,
   LineStyleSettings,
   FinishAssembly,
   Fitting,
@@ -427,6 +428,18 @@ const api = {
   ): void => {
     ipcRenderer.on(IPC.lineStylesChanged, (_event, settings) =>
       listener(settings as LineStyleSettings),
+    );
+  },
+  /** 入力欄の文字倍率。未設定なら 1 */
+  getInputFontScale: (): Promise<InputFontScale> =>
+    ipcRenderer.invoke(IPC.inputFontScaleGet),
+  saveInputFontScale: (scale: InputFontScale): Promise<InputFontScale> =>
+    ipcRenderer.invoke(IPC.inputFontScaleSave, scale),
+  onInputFontScaleChanged: (
+    listener: (scale: InputFontScale) => void,
+  ): void => {
+    ipcRenderer.on(IPC.inputFontScaleChanged, (_event, scale) =>
+      listener(scale as InputFontScale),
     );
   },
   /** チェック表：管理用部位の番号 → 計上する部位番号の並び（例 "10-19"） */

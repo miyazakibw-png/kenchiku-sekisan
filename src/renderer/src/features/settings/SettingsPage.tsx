@@ -9,6 +9,10 @@ import {
   DEFAULT_LINE_STYLES,
   applyLineStyles,
 } from "../../hooks/useLineStyles";
+import {
+  applyInputFontScale,
+  DEFAULT_INPUT_FONT_SCALE,
+} from "../../hooks/useInputFontScale";
 import "./SettingsPage.css";
 
 /** 線の形の選べる種類（エクセルの線種に合わせた言い方） */
@@ -18,6 +22,10 @@ const LINE_SHAPES: { value: string; label: string }[] = [
   { value: "dotted", label: "点線" },
   { value: "double", label: "二重線" },
 ];
+const INPUT_FONT_SCALE_OPTIONS = Array.from(
+  { length: 11 },
+  (_value, index) => (100 + index * 5) / 100,
+);
 
 function sizeText(size: number): string {
   if (size < 1024) return `${size} バイト`;
@@ -35,6 +43,10 @@ export default function SettingsPage(): JSX.Element {
   /** 画面の罫線（細い線＝表のマス目、太い線＝まとまりの区切り） */
   const [lines, setLines] = useState<LineStyleSettings>(DEFAULT_LINE_STYLES);
   const [lineMessage, setLineMessage] = useState("");
+  const [inputFontScale, setInputFontScale] = useState(
+    DEFAULT_INPUT_FONT_SCALE,
+  );
+  const [inputFontScaleMessage, setInputFontScaleMessage] = useState("");
   /** 1物件だけの掃き出し・読み込み（パソコン2台でのデータ移動用） */
   const [projectList, setProjectList] = useState<ProjectSummary[]>([]);
   const [pickedProjectId, setPickedProjectId] = useState(0);
@@ -60,6 +72,11 @@ export default function SettingsPage(): JSX.Element {
       .then((saved) => setLines(saved ?? DEFAULT_LINE_STYLES));
   }, []);
 
+  useEffect(() => {
+    void window.sekisan.getInputFontScale().then(setInputFontScale);
+    window.sekisan.onInputFontScaleChanged(setInputFontScale);
+  }, []);
+
   /** 直したらすぐ画面に当てて見せる（保存もする） */
   const editLines = (next: LineStyleSettings): void => {
     setLines(next);
@@ -74,6 +91,15 @@ export default function SettingsPage(): JSX.Element {
     key: "thin" | "thick",
     patch: Partial<LineStyleSettings["thin"]>,
   ): void => editLines({ ...lines, [key]: { ...lines[key], ...patch } });
+
+  const editInputFontScale = (scale: number): void => {
+    setInputFontScale(scale);
+    applyInputFontScale(scale);
+    void window.sekisan.saveInputFontScale(scale).then(setInputFontScale);
+    setInputFontScaleMessage(
+      "入力欄の文字の大きさを変えました（すべての工事・すべての画面に効きます）",
+    );
+  };
 
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -324,6 +350,44 @@ export default function SettingsPage(): JSX.Element {
         </div>
         {lineMessage !== "" && (
           <p className="settings-message">{lineMessage}</p>
+        )}
+      </section>
+      <section className="settings-card">
+        <h3>入力欄の文字の大きさ</h3>
+        <p className="settings-note">
+          文字を打つ欄と選ぶ欄（▼）の文字を、全部の画面で同じ倍率で大きくします。欄の幅・高さは変わらないので、大きくしすぎると文字の上下が切れることがあります。印刷・PDFは今の大きさのままです。右上の「表示」の倍率とは別です。
+        </p>
+        <table className="settings-table">
+          <tbody>
+            <tr>
+              <th>倍率</th>
+              <td>
+                <select
+                  value={inputFontScale}
+                  onChange={(event) =>
+                    editInputFontScale(Number(event.target.value))
+                  }
+                >
+                  {INPUT_FONT_SCALE_OPTIONS.map((scale) => (
+                    <option key={scale} value={scale}>
+                      {scale === 1 ? "1.00（今の大きさ）" : scale.toFixed(2)}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="settings-buttons">
+          <button
+            type="button"
+            onClick={() => editInputFontScale(DEFAULT_INPUT_FONT_SCALE)}
+          >
+            ↺ もとに戻す
+          </button>
+        </div>
+        {inputFontScaleMessage !== "" && (
+          <p className="settings-message">{inputFontScaleMessage}</p>
         )}
       </section>
       <section className="settings-card">

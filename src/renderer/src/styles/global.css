@@ -21,6 +21,12 @@
   box-sizing: border-box;
 }
 
+input,
+select,
+textarea {
+  font-size: calc(13.3333px * var(--input-font-scale, 1));
+}
+
 html,
 body,
 #root {
@@ -253,6 +259,10 @@ body.print-a3-landscape .app {
 }
 
 @media print {
+  :root {
+    --input-font-scale: 1 !important;
+  }
+
   /* 白黒PDFのとき：紙に出る範囲すべて（図面の下敷きも含む）をグレーにする */
   body.pdf-mono .app {
     filter: grayscale(1);

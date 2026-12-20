@@ -153,6 +153,10 @@ import {
 } from "./services/fireproofService";
 import { getLineStyles, saveLineStyles } from "./services/lineStyleService";
 import {
+  getInputFontScale,
+  saveInputFontScale,
+} from "./services/inputFontScaleService";
+import {
   getCheckSheetPartMap,
   getCheckSheetShownParts,
   saveCheckSheetPartMap,
@@ -200,6 +204,7 @@ import { setImeMode } from "./ime";
 import type {
   BackupInfo,
   ImeMode,
+  InputFontScale,
   LineStyleSettings,
   BackupResult,
   ProjectFileResult,
@@ -792,6 +797,14 @@ function registerIpcHandlers(): void {
       contents.send(IPC.lineStylesChanged, settings);
     }
     return settings;
+  });
+  ipcMain.handle(IPC.inputFontScaleGet, () => getInputFontScale(getDatabase()));
+  ipcMain.handle(IPC.inputFontScaleSave, (_event, scale: InputFontScale) => {
+    const saved = saveInputFontScale(getDatabase(), scale);
+    for (const contents of webContents.getAllWebContents()) {
+      contents.send(IPC.inputFontScaleChanged, saved);
+    }
+    return saved;
   });
   ipcMain.handle(IPC.checkSheetPartMapGet, () =>
     getCheckSheetPartMap(getDatabase()),
