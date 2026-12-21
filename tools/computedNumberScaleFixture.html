@@ -32,6 +32,16 @@
               <textarea id="calc-textarea" rows="1">入力欄</textarea>
             </td>
           </tr>
+          <tr id="calc-subject-select-row">
+            <td colspan="3">
+              <div class="call-subject">
+                <span>工種科目</span>
+                <select id="calc-subject-select">
+                  <option>計算書</option>
+                </select>
+              </div>
+            </td>
+          </tr>
           <tr id="explicit-line-row">
             <td colspan="3">
               <input id="explicit-line-height" value="入力欄" />
@@ -59,6 +69,13 @@
               class="check number calc-value minus"
             >
               -1.00
+            </td>
+          </tr>
+          <tr id="estimate-select-row">
+            <td>
+              <select id="estimate-select">
+                <option>部位別入力表</option>
+              </select>
             </td>
           </tr>
         </tbody>
@@ -118,6 +135,19 @@
         </div>
       </div>
     </div>
+    <div
+      style="
+        position: absolute;
+        left: -10000px;
+        top: 0;
+        transform: scale(0.5);
+        transform-origin: top left;
+      "
+    >
+      <select id="transformed-select">
+        <option>縮尺された図の選択</option>
+      </select>
+    </div>
     <div class="room-calc-print-page">
       <div class="room-calc-sheet">
         <table class="calc">
@@ -130,6 +160,43 @@
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+    <div style="position: absolute; left: -10000px; top: 0; visibility: hidden">
+      <div class="app-bar">
+        <div class="display-zoom">
+          <select id="toolbar-select">
+            <option>表示倍率</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-page">
+        <table class="settings-table">
+          <tbody>
+            <tr id="settings-select-row">
+              <td>
+                <select id="settings-select">
+                  <option>設定</option>
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="modal assembly-editor">
+        <div class="modal-body">
+          <table class="grid">
+            <tbody>
+              <tr id="master-select-row">
+                <td class="subject">
+                  <select id="master-table-select">
+                    <option>仕上明細セット</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </body>

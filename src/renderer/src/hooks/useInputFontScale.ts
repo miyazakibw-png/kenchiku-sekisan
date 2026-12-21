@@ -6,11 +6,18 @@ export const DEFAULT_INPUT_FONT_SCALE: InputFontScale = 1;
 const INPUT_LINE_RATIO_FALLBACK = 1.2;
 const INPUT_SCALE_PROPERTY = "--input-font-scale";
 const INPUT_PRESERVED_HEIGHT_PROPERTY = "--input-preserved-height";
+const INPUT_PRESERVED_ROW_HEIGHT_PROPERTY = "--input-preserved-row-height";
+const INPUT_PRESERVED_LINE_HEIGHT_PROPERTY = "--input-preserved-line-height";
+const INPUT_PRESERVED_LINE_HEIGHT_SELECTOR =
+  ".check-name.calc-value, td.check.number.calc-value, td.num.error";
+const PRINT_PREVIEW_SELECTOR =
+  ".calc-print-sheet, .calc-print-page, .aggregate-print-page, .room-calc-print-page, .summary-sheet-print, .summary-sheet-page, .furniture-print";
 
 let lineHeightRatiosMeasured = false;
 let inputHeightObserver: MutationObserver | null = null;
 let inputHeightResizeHandler: (() => void) | null = null;
-let pendingInputHeights = new Set<TextControl>();
+let pendingInputHeights = new Set<FormControl>();
+let pendingPreservedLineHeights = new Set<HTMLElement>();
 let inputHeightFrame: number | null = null;
 
 function measureLineHeightRatio(fontFamily: string, text = "Mg"): number {
@@ -96,43 +103,86 @@ function measureInputLineHeightRatios(): void {
   }
 }
 
-type TextControl = HTMLInputElement | HTMLTextAreaElement;
+type FormControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
-function isTextControl(element: Element): element is TextControl {
+function isFormControl(element: Element): element is FormControl {
   return (
     element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement
   );
 }
 
-function hasPreservedInputHeight(control: TextControl): boolean {
+function hasPreservedInputHeight(control: FormControl): boolean {
   return Boolean(
     control.style.getPropertyValue(INPUT_PRESERVED_HEIGHT_PROPERTY),
   );
 }
 
-function queueInputHeight(control: TextControl): void {
+function hasPreservedInputRowHeight(row: HTMLTableRowElement): boolean {
+  return Boolean(
+    row.style.getPropertyValue(INPUT_PRESERVED_ROW_HEIGHT_PROPERTY),
+  );
+}
+
+function queueInputHeight(control: FormControl): void {
   if (!control.isConnected || hasPreservedInputHeight(control)) return;
   pendingInputHeights.add(control);
 }
 
+function canPreserveLineHeight(element: HTMLElement): boolean {
+  return (
+    element.isConnected &&
+    !element.closest(PRINT_PREVIEW_SELECTOR) &&
+    !element.querySelector("input, select, textarea")
+  );
+}
+
+function hasPreservedLineHeight(element: HTMLElement): boolean {
+  return Boolean(
+    element.style.getPropertyValue(INPUT_PRESERVED_LINE_HEIGHT_PROPERTY),
+  );
+}
+
+function queuePreservedLineHeight(element: HTMLElement): void {
+  if (!canPreserveLineHeight(element) || hasPreservedLineHeight(element))
+    return;
+  pendingPreservedLineHeights.add(element);
+}
+
 function scheduleInputHeightBatch(): void {
-  if (inputHeightFrame !== null || pendingInputHeights.size === 0) return;
+  if (
+    inputHeightFrame !== null ||
+    (pendingInputHeights.size === 0 && pendingPreservedLineHeights.size === 0)
+  ) {
+    return;
+  }
   inputHeightFrame = window.requestAnimationFrame(() => {
     inputHeightFrame = null;
     const controls = [...pendingInputHeights];
     pendingInputHeights.clear();
+    const lineHeightElements = [...pendingPreservedLineHeights];
+    pendingPreservedLineHeights.clear();
     measureInputHeights(controls);
+    preserveComputedLineHeights(lineHeightElements);
     scheduleInputHeightBatch();
   });
 }
 
-function measureInputHeights(controls: Iterable<TextControl>): void {
+function measureInputHeights(controls: Iterable<FormControl>): void {
   const candidates = [...new Set(controls)].filter(
     (control) => control.isConnected && !hasPreservedInputHeight(control),
   );
+  const rows = [
+    ...new Set(
+      candidates.flatMap((control) => {
+        const row = control.closest("tr");
+        return row instanceof HTMLTableRowElement ? [row] : [];
+      }),
+    ),
+  ].filter((row) => row.isConnected && !hasPreservedInputRowHeight(row));
   const previousScale = new Map<
-    TextControl,
+    FormControl,
     { value: string; priority: string }
   >();
 
@@ -147,6 +197,10 @@ function measureInputHeights(controls: Iterable<TextControl>): void {
   const heights = candidates.map((control) => ({
     control,
     height: control.offsetHeight,
+  }));
+  const rowHeights = rows.map((row) => ({
+    row,
+    height: Number.parseFloat(getComputedStyle(row).height),
   }));
 
   for (const { control, height } of heights) {
@@ -168,25 +222,147 @@ function measureInputHeights(controls: Iterable<TextControl>): void {
       control.style.setProperty(INPUT_PRESERVED_HEIGHT_PROPERTY, `${height}px`);
     }
   }
+  for (const { row, height } of rowHeights) {
+    if (height > 0 && row.isConnected && !hasPreservedInputRowHeight(row)) {
+      row.style.setProperty(INPUT_PRESERVED_ROW_HEIGHT_PROPERTY, `${height}px`);
+    }
+  }
+}
+
+function preserveComputedLineHeights(elements: Iterable<HTMLElement>): void {
+  const candidates = [...new Set(elements)].filter(
+    (element) =>
+      canPreserveLineHeight(element) && !hasPreservedLineHeight(element),
+  );
+  if (candidates.length === 0) return;
+  const previousScale = new Map<
+    HTMLElement,
+    { value: string; priority: string }
+  >();
+  const previousLineHeight = new Map<
+    HTMLElement,
+    { value: string; priority: string }
+  >();
+  for (const element of candidates) {
+    previousScale.set(element, {
+      value: element.style.getPropertyValue(INPUT_SCALE_PROPERTY),
+      priority: element.style.getPropertyPriority(INPUT_SCALE_PROPERTY),
+    });
+    previousLineHeight.set(element, {
+      value: element.style.getPropertyValue(
+        INPUT_PRESERVED_LINE_HEIGHT_PROPERTY,
+      ),
+      priority: element.style.getPropertyPriority(
+        INPUT_PRESERVED_LINE_HEIGHT_PROPERTY,
+      ),
+    });
+    element.style.setProperty(INPUT_SCALE_PROPERTY, "1");
+    element.style.setProperty(INPUT_PRESERVED_LINE_HEIGHT_PROPERTY, "normal");
+  }
+
+  const sampleContainer = document.createElement("div");
+  Object.assign(sampleContainer.style, {
+    position: "absolute",
+    visibility: "hidden",
+    left: "-10000px",
+    top: "0",
+    display: "block",
+    margin: "0",
+    padding: "0",
+    border: "0",
+  });
+  const rows = candidates.map((element) => {
+    const computed = getComputedStyle(element);
+    if (computed.lineHeight !== "normal")
+      return { element, lineHeight: computed.lineHeight, sample: null };
+    const sample = document.createElement("span");
+    Object.assign(sample.style, {
+      display: "inline-block",
+      fontFamily: computed.fontFamily,
+      fontSize: computed.fontSize,
+      fontWeight: computed.fontWeight,
+      fontStyle: computed.fontStyle,
+      fontStretch: computed.fontStretch,
+      fontVariant: computed.fontVariant,
+      letterSpacing: computed.letterSpacing,
+      lineHeight: "normal",
+      whiteSpace: "nowrap",
+      margin: "0",
+      padding: "0",
+      border: "0",
+    });
+    sample.textContent = element.textContent?.trim() || "Mg";
+    sampleContainer.append(sample);
+    return { element, lineHeight: null, sample };
+  });
+  document.body.append(sampleContainer);
+  const lineHeights = rows.map(
+    ({ lineHeight, sample }) =>
+      lineHeight ?? `${sample?.getBoundingClientRect().height ?? 0}px`,
+  );
+  sampleContainer.remove();
+
+  rows.forEach(({ element }, index) => {
+    const previous = previousScale.get(element);
+    if (previous?.value) {
+      element.style.setProperty(
+        INPUT_SCALE_PROPERTY,
+        previous.value,
+        previous.priority,
+      );
+    } else {
+      element.style.removeProperty(INPUT_SCALE_PROPERTY);
+    }
+    const previousMeasuredLineHeight = previousLineHeight.get(element);
+    if (previousMeasuredLineHeight?.value) {
+      element.style.setProperty(
+        INPUT_PRESERVED_LINE_HEIGHT_PROPERTY,
+        previousMeasuredLineHeight.value,
+        previousMeasuredLineHeight.priority,
+      );
+    } else {
+      element.style.removeProperty(INPUT_PRESERVED_LINE_HEIGHT_PROPERTY);
+    }
+    if (
+      element.isConnected &&
+      !hasPreservedLineHeight(element) &&
+      Number.parseFloat(lineHeights[index]) > 0
+    ) {
+      element.style.setProperty(
+        INPUT_PRESERVED_LINE_HEIGHT_PROPERTY,
+        lineHeights[index],
+      );
+    }
+  });
 }
 
 function queueInputHeightsIn(node: Node): void {
-  if (node instanceof Element && isTextControl(node)) {
+  if (node instanceof Element && isFormControl(node)) {
     queueInputHeight(node);
   }
   if (node instanceof Element) {
     node
-      .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-        "input, textarea",
-      )
+      .querySelectorAll<FormControl>("input, textarea, select")
       .forEach(queueInputHeight);
+    if (
+      node instanceof HTMLElement &&
+      node.matches(INPUT_PRESERVED_LINE_HEIGHT_SELECTOR)
+    ) {
+      queuePreservedLineHeight(node);
+    }
+    node
+      .querySelectorAll<HTMLElement>(INPUT_PRESERVED_LINE_HEIGHT_SELECTOR)
+      .forEach(queuePreservedLineHeight);
   }
 }
 
 function queueCurrentInputHeights(): void {
   document
-    .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
+    .querySelectorAll<FormControl>("input, textarea, select")
     .forEach(queueInputHeight);
+  document
+    .querySelectorAll<HTMLElement>(INPUT_PRESERVED_LINE_HEIGHT_SELECTOR)
+    .forEach(queuePreservedLineHeight);
   scheduleInputHeightBatch();
 }
 
@@ -218,10 +394,21 @@ function clearInputHeightPreservation(): void {
     inputHeightResizeHandler = null;
   }
   document
-    .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
+    .querySelectorAll<FormControl>("input, textarea, select")
     .forEach((control) =>
       control.style.removeProperty(INPUT_PRESERVED_HEIGHT_PROPERTY),
     );
+  document
+    .querySelectorAll<HTMLTableRowElement>("tr")
+    .forEach((row) =>
+      row.style.removeProperty(INPUT_PRESERVED_ROW_HEIGHT_PROPERTY),
+    );
+  document
+    .querySelectorAll<HTMLElement>(INPUT_PRESERVED_LINE_HEIGHT_SELECTOR)
+    .forEach((element) =>
+      element.style.removeProperty(INPUT_PRESERVED_LINE_HEIGHT_PROPERTY),
+    );
+  pendingPreservedLineHeights.clear();
 }
 
 function observeInputHeights(): void {
@@ -234,7 +421,7 @@ function observeInputHeights(): void {
       }
       if (!(record.target instanceof Element)) continue;
       if (
-        isTextControl(record.target) &&
+        isFormControl(record.target) &&
         hasPreservedInputHeight(record.target)
       ) {
         continue;
@@ -264,8 +451,11 @@ export function applyInputFontScale(scale: InputFontScale): void {
   const scaled = scale !== 1;
   if (scaled && !root.classList.contains("input-font-scaled")) {
     measureInputHeights(
-      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-        "input, textarea",
+      document.querySelectorAll<FormControl>("input, textarea, select"),
+    );
+    preserveComputedLineHeights(
+      document.querySelectorAll<HTMLElement>(
+        INPUT_PRESERVED_LINE_HEIGHT_SELECTOR,
       ),
     );
   } else if (!scaled) {

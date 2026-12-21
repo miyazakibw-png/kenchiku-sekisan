@@ -44,12 +44,20 @@ textarea {
 }
 
 @media screen {
-  :where(:root.input-font-scaled) :where(input, textarea) {
+  :where(:root.input-font-scaled) :where(input, textarea, select) {
     height: var(--input-preserved-height, auto);
     line-height: calc(
       1em / var(--input-font-scale, 1) *
         var(--input-ua-line-ratio, var(--input-line-ratio, 1.2))
     );
+  }
+
+  :where(:root.input-font-scaled) :where(select) {
+    vertical-align: middle;
+  }
+
+  :where(:root.input-font-scaled) :where(tr) {
+    height: var(--input-preserved-row-height, auto);
   }
 
   :where(:root.input-font-scaled)
@@ -75,8 +83,9 @@ textarea {
           )
         )
     ) {
-    line-height: calc(
-      1em / var(--input-font-scale, 1) * var(--input-line-ratio, 1.2)
+    line-height: var(
+      --input-preserved-line-height,
+      calc(1em / var(--input-font-scale, 1) * var(--input-line-ratio, 1.2))
     );
   }
 
@@ -96,9 +105,12 @@ textarea {
           )
         )
     ) {
-    line-height: calc(
-      1em / var(--input-font-scale, 1) *
-        var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+    line-height: var(
+      --input-preserved-line-height,
+      calc(
+        1em / var(--input-font-scale, 1) *
+          var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+      )
     );
   }
 
@@ -116,9 +128,12 @@ textarea {
           )
         )
     ) {
-    line-height: calc(
-      1em / var(--input-font-scale, 1) *
-        var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+    line-height: var(
+      --input-preserved-line-height,
+      calc(
+        1em / var(--input-font-scale, 1) *
+          var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+      )
     );
   }
 }

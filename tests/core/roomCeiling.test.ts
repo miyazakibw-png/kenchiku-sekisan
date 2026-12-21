@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   beamAttachPoint,
   beamFootprintArea,
+  beamFootprints,
   ceilingBoundaries,
   ceilingElement,
   ceilingLines,
+  ceilingQuantities,
   isPrintableCeilingItem,
   elementCenterline,
   pointOnPath,
   resolveCeilingAnchor,
-  ceilingQuantities,
   ceilingRegions,
   mirrorCeiling,
   scaleCeiling,
@@ -46,6 +47,83 @@ function element(
 }
 
 describe("天井伏図", () => {
+  it("梁型の梁底が下がり天井の区画面積からも引かれる", () => {
+    const solvedShape = solveShape({
+      edges: [
+        edge("E", 0.25),
+        edge("N", 0.3),
+        edge("E", 3.85),
+        edge("S", 0.6),
+        edge("S", 0.86),
+        edge("S", 1.24),
+        edge("W", 4.1),
+        edge("N", 2.4),
+      ],
+    });
+    const solved = {
+      ...solvedShape,
+      points: solvedShape.points.map((point) => ({
+        x: point.x,
+        y: point.y + 0.3,
+      })),
+    };
+    const beam8 = element("wallBeam", solved.edges[7].id, {
+      width: 0.6,
+      height: 0.65,
+      baseHeight: null,
+      offset: 0,
+    });
+    const beam2 = element("wallBeam", solved.edges[1].id, {
+      width: 0.35,
+      height: 0.65,
+      baseHeight: null,
+      offset: 0,
+    });
+    const baseDrop = element("dropCeiling", solved.edges[2].id, {
+      length: null,
+      range: null,
+      offset: 0.6,
+      width: null,
+      height: null,
+      baseHeight: null,
+    });
+    const unboundBeam = element("wallBeam", null, {
+      width: 0.65,
+      height: 0.25,
+    });
+    const elements = [
+      beam8,
+      beam2,
+      { ...baseDrop, ceilingHeight: 2.1 },
+      unboundBeam,
+    ];
+    const quantities = ceilingQuantities(elements, solved, 2.46);
+    const regions = ceilingRegions(elements, solved, 2.46);
+    const beamArea = beamFootprintArea(elements, solved, 2.46);
+
+    expect(
+      quantities.items.find((row) => row.element.id === baseDrop.id)?.length,
+    ).toBe(3.5);
+    expect(
+      quantities.items.find((row) => row.element.id === beam8.id)?.baseHeight,
+    ).toBe(2.46);
+    expect(
+      quantities.items.find((row) => row.element.id === beam2.id)?.baseHeight,
+    ).toBe(2.1);
+    expect(
+      beamFootprints(elements, solved, 2.46).some(
+        (row) => row.elementId === unboundBeam.id,
+      ),
+    ).toBe(false);
+    expect(regions.map(({ code, area }) => [code, area])).toEqual([
+      ["C1", 2.1],
+      ["C2", 7.35],
+    ]);
+    expect(
+      roomQuantities(solved, 2.46, [], undefined, beamArea).ceilingArea,
+    ).toBe(9.44);
+  });
+
   it("印刷に出す下がり天井・梁型の行を数量から判定する", () => {
     const solved = shape();
     const free = {
@@ -867,6 +945,29 @@ describe("天井伏図", () => {
     );
   });
 
+  it("下がり天井より浅い梁型は重なる区画の面積から引かない", () => {
+    const solved = shape();
+    const drop = element("dropCeiling", solved.edges[0].id, {
+      offset: 1,
+      height: 0.5,
+    });
+    const beam = element("wallBeam", solved.edges[1].id, {
+      width: 0.4,
+      height: 0.2,
+    });
+    const elements = [drop, beam];
+    const footprint = beamFootprints(elements, solved, 2.7).find(
+      (row) => row.elementId === beam.id,
+    );
+    const regions = ceilingRegions(elements, solved, 2.7);
+    const lowered = regions.find((row) => row.drop === 0.5);
+
+    expect(footprint?.poly).toHaveLength(4);
+    expect(Math.min(...footprint!.poly!.map((point) => point.y))).toBe(0);
+    expect(Math.max(...footprint!.poly!.map((point) => point.y))).toBe(3);
+    expect(lowered?.area).toBe(4);
+  });
+
   it("天井面積（CA）は梁型の梁底の分を引く", () => {
     const solved = shape();
     const beams = [
@@ -1326,7 +1427,14 @@ describe("低い天井の区画に面している壁の壁高さ", () => {
       true,
     );
 
-    const quantities = roomQuantities(solved, 2.7, [], undefined, 0, edgeHeights);
+    const quantities = roomQuantities(
+      solved,
+      2.7,
+      [],
+      undefined,
+      0,
+      edgeHeights,
+    );
     expect(quantities.wallArea).toBe(47.88);
     expect(quantities.columnArea).toBe(5.81);
     const ceiling = ceilingQuantities(elements, solved, 2.7, heights);
@@ -1370,8 +1478,9 @@ describe("低い天井の区画に面している壁の壁高さ", () => {
     const edgeHeights = wallEdgeHeights(elements, solved, 3.0, heights);
 
     expect(edgeHeights.get(solved.edges[1].id)).toBe(3.4);
-    expect(ceilingQuantities(elements, solved, 3.0, heights).items[1].baseHeight)
-      .toBe(4.0);
+    expect(
+      ceilingQuantities(elements, solved, 3.0, heights).items[1].baseHeight,
+    ).toBe(4.0);
   });
 
   it("壁高さを手で入れた辺は形の計算でもその値を持つ", () => {
@@ -1736,9 +1845,10 @@ describe("部屋の反転で一緒に裏返す", () => {
     expect(after.map((row) => row.drop).sort()).toEqual(
       before.map((row) => row.drop).sort(),
     );
-    expect(
-      after.find((row) => row.drop === 0.3)?.area,
-    ).toBeCloseTo(before.find((row) => row.drop === 0.3)?.area ?? -1, 6);
+    expect(after.find((row) => row.drop === 0.3)?.area).toBeCloseTo(
+      before.find((row) => row.drop === 0.3)?.area ?? -1,
+      6,
+    );
     // 辺の上の位置は反対側から測る（0.5→0.5、0→1）
     expect(mirrored.ceiling[0].free?.a.rate).toBe(0.5);
     expect(mirrored.ceiling[0].free?.via?.[0]).toEqual({ x: -2, y: 1.5 });

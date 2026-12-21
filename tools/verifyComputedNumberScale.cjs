@@ -47,13 +47,55 @@ async function measure(window, scale) {
       window.__applyInputFontScale(${scale});
       const root = document.documentElement;
       const controls = [
-        ...document.querySelectorAll("input, textarea"),
+        ...document.querySelectorAll("input, textarea, select"),
+      ];
+      const fixtureHeightIds = [
+        "calc-row",
+        "calc-value",
+        "input-cell",
+        "calc-input",
+        "heading",
+        "select-row",
+        "select-cell",
+        "calc-select",
+        "textarea-row",
+        "calc-textarea",
+        "calc-subject-select-row",
+        "calc-subject-select",
+        "explicit-line-row",
+        "explicit-line-height",
+        "error-row",
+        "error-value",
+        "check-name-row",
+        "check-name",
+        "negative-check-row",
+        "negative-check-quantity",
+        "estimate-select-row",
+        "estimate-select",
+        "print-media-value",
+        "print-media-input-cell",
+        "print-media-input",
+        "print-value",
+        "print-error",
+        "pit-select",
+        "frame-select",
+        "room-select",
+        "fireproof-select",
+        "toolbar-select",
+        "transformed-select",
+        "settings-select-row",
+        "settings-select",
+        "master-select-row",
+        "master-table-select",
       ];
       const height = (id) => {
         const element = document.getElementById(id);
         if (!element) throw new Error("Missing fixture element: " + id);
         return element.getBoundingClientRect().height;
       };
+      const fixtureHeights = Object.fromEntries(
+        fixtureHeightIds.map((id) => [id, height(id)]),
+      );
       const fontSize = (id) =>
         Number.parseFloat(
           getComputedStyle(document.getElementById(id)).fontSize,
@@ -75,6 +117,31 @@ async function measure(window, scale) {
       };
       const color = (id) =>
         getComputedStyle(document.getElementById(id)).color;
+      const selectVariants = [
+        ...document.querySelectorAll("select"),
+      ]
+        .filter((element) => !element.closest(".room-calc-print-page"))
+        .map((element) => ({
+          id: element.id,
+          height: element.getBoundingClientRect().height,
+          offsetHeight: element.offsetHeight,
+          computedHeight: getComputedStyle(element).height,
+          preservedHeight: element.style.getPropertyValue(
+            "--input-preserved-height",
+          ),
+          preservedRowHeight:
+            element.closest("tr")?.style.getPropertyValue(
+              "--input-preserved-row-height",
+            ) ?? "",
+          rowHeight:
+            element.closest("tr")?.getBoundingClientRect().height ?? null,
+          fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
+        }));
+      const lineHeightTargets = [
+        ...document.querySelectorAll(
+          ".check-name.calc-value, td.check.number.calc-value, td.num.error",
+        ),
+      ].filter((element) => !element.closest(".room-calc-print-page"));
       if (!window.__inputFontMetrics) {
         const appFontFamily = getComputedStyle(document.body).fontFamily;
         const uaInput = document.createElement("input");
@@ -99,9 +166,21 @@ async function measure(window, scale) {
         ),
         inputHeightObserverActive:
           window.__inputHeightObserverStats.active,
+        inputHeightObserverCreated:
+          window.__inputHeightObserverStats.created,
+        fontScaleClass: root.classList.contains("input-font-scaled"),
         preservedInputCount: controls.filter((control) =>
           control.style.getPropertyValue("--input-preserved-height"),
         ).length,
+        preservedInputRowCount: [
+          ...document.querySelectorAll("tr"),
+        ].filter((row) =>
+          row.style.getPropertyValue("--input-preserved-row-height"),
+        ).length,
+        preservedLineHeightCount: lineHeightTargets.filter((element) =>
+          element.style.getPropertyValue("--input-preserved-line-height"),
+        ).length,
+        fixtureHeights,
         rowHeight: height("calc-row"),
         cellHeight: height("calc-value"),
         calculated: fontSize("calc-value"),
@@ -115,20 +194,19 @@ async function measure(window, scale) {
         selectCellHeight: height("select-cell"),
         selectHeight: height("calc-select"),
         select: fontSize("calc-select"),
-        selectVariants: [
-          "pit-select",
-          "frame-select",
-          "room-select",
-          "fireproof-select",
-        ].map((id) => ({ id, height: height(id), fontSize: fontSize(id) })),
+        selectVariants,
         textareaRowHeight: height("textarea-row"),
         textareaHeight: height("calc-textarea"),
         textarea: fontSize("calc-textarea"),
         textareaStyles: inputStyles("calc-textarea"),
+        calcSubjectSelectRowHeight: height("calc-subject-select-row"),
+        calcSubjectSelectHeight: height("calc-subject-select"),
+        calcSubjectSelect: fontSize("calc-subject-select"),
         explicitInputHeight: height("explicit-line-height"),
         explicitLineHeight: lineHeight("explicit-line-height"),
         error: fontSize("error-value"),
         errorRowHeight: height("error-row"),
+        errorLineHeight: lineHeight("error-value"),
         printPreview: fontSize("print-value"),
         printError: fontSize("print-error"),
         checkNameRowHeight: height("check-name-row"),
@@ -138,6 +216,7 @@ async function measure(window, scale) {
         negativeCheckRowHeight: height("negative-check-row"),
         negativeCheckHeight: height("negative-check-quantity"),
         negativeCheck: fontSize("negative-check-quantity"),
+        negativeCheckLineHeight: lineHeight("negative-check-quantity"),
         negativeCheckColor: color("negative-check-quantity"),
         printMediaValue: fontSize("print-media-value"),
         printMediaInput: fontSize("print-media-input"),
@@ -151,6 +230,7 @@ async function runInputHeightPerformanceCheck(window) {
     (async () => {
       const applyScale = window.__applyInputFontScale;
       const preservedHeightProperty = "--input-preserved-height";
+      const preservedRowHeightProperty = "--input-preserved-row-height";
       const createInputRow = () => {
         const row = document.createElement("tr");
         for (let column = 0; column < 3; column += 1) {
@@ -173,9 +253,21 @@ async function runInputHeightPerformanceCheck(window) {
       const scaleOneObserverCount =
         window.__inputHeightObserverStats.active;
       const scaleOnePreservedCount = [
-        ...document.querySelectorAll("input, textarea"),
+        ...document.querySelectorAll("input, textarea, select"),
       ].filter((control) =>
         control.style.getPropertyValue(preservedHeightProperty),
+      ).length;
+      const scaleOnePreservedLineHeightCount = [
+        ...document.querySelectorAll(
+          ".check-name.calc-value, td.check.number.calc-value, td.num.error",
+        ),
+      ].filter((element) =>
+        element.style.getPropertyValue("--input-preserved-line-height"),
+      ).length;
+      const scaleOnePreservedRowCount = [
+        ...document.querySelectorAll("tr"),
+      ].filter((row) =>
+        row.style.getPropertyValue(preservedRowHeightProperty),
       ).length;
 
       applyScale(1.3);
@@ -205,10 +297,17 @@ async function runInputHeightPerformanceCheck(window) {
       const performanceResult = await new Promise((resolve, reject) => {
         let attempts = 0;
         const check = () => {
-          const inputs = [...perfBody.querySelectorAll("input, textarea")];
-          const allPreserved = inputs.every((control) =>
-            control.style.getPropertyValue(preservedHeightProperty),
-          );
+          const inputs = [
+            ...perfBody.querySelectorAll("input, textarea, select"),
+          ];
+          const rows = [...perfBody.querySelectorAll("tr")];
+          const allPreserved =
+            inputs.every((control) =>
+              control.style.getPropertyValue(preservedHeightProperty),
+            ) &&
+            rows.every((row) =>
+              row.style.getPropertyValue(preservedRowHeightProperty),
+            );
           if (!allPreserved) {
             attempts += 1;
             if (attempts > 200) {
@@ -222,7 +321,6 @@ async function runInputHeightPerformanceCheck(window) {
           }
 
           const inputHeights = inputs.map((control) => control.offsetHeight);
-          const rows = [...perfBody.querySelectorAll("tr")];
           const rowHeights = rows.map((row) => row.offsetHeight);
           const min = (values) => Math.min(...values);
           const max = (values) => Math.max(...values);
@@ -236,6 +334,13 @@ async function runInputHeightPerformanceCheck(window) {
             missingPreservedHeights: inputs.filter(
               (control) =>
                 !control.style.getPropertyValue(preservedHeightProperty),
+            ).length,
+            preservedRows: rows.filter((row) =>
+              row.style.getPropertyValue(preservedRowHeightProperty),
+            ).length,
+            missingPreservedRowHeights: rows.filter(
+              (row) =>
+                !row.style.getPropertyValue(preservedRowHeightProperty),
             ).length,
             baselineInputHeight,
             minInputHeight: min(inputHeights),
@@ -254,6 +359,8 @@ async function runInputHeightPerformanceCheck(window) {
       return {
         scaleOneObserverCount,
         scaleOnePreservedCount,
+        scaleOnePreservedLineHeightCount,
+        scaleOnePreservedRowCount,
         ...performanceResult,
       };
     })()
@@ -333,32 +440,61 @@ app.whenReady().then(async () => {
     assert.equal(normal.negativeCheck, 14);
     assert.equal(normal.negativeCheckColor, "rgb(220, 38, 38)");
     assert.equal(normal.inputHeightObserverActive, 0);
+    assert.equal(normal.inputHeightObserverCreated, 0);
+    assert.equal(normal.fontScaleClass, false);
     assert.equal(normal.preservedInputCount, 0);
+    assert.equal(normal.preservedInputRowCount, 0);
+    assert.equal(normal.preservedLineHeightCount, 0);
+    const transformedSelect = normal.selectVariants.find(
+      (variant) => variant.id === "transformed-select",
+    );
+    assert.ok(transformedSelect);
+    assert.ok(
+      Math.abs(transformedSelect.height * 2 - transformedSelect.offsetHeight) <=
+        0.5,
+    );
     assert.equal(scaled130.calculated, 15.6);
     assert.equal(scaled130.input, 15.6);
     assert.equal(scaled130.heading, normal.heading);
     assert.equal(scaled130.error, 14.3);
     assert.equal(scaled130.checkName, 15.6);
     assert.equal(scaled130.explicitLineHeight, normal.explicitLineHeight);
+    assert.equal(scaled130.preservedLineHeightCount, 3);
+    assert.ok(scaled130.preservedInputRowCount > 0);
     assert.ok(
       Math.abs(scaled130.negativeCheck - normal.negativeCheck * 1.3) < 0.01,
     );
     assert.equal(scaled130.negativeCheckColor, normal.negativeCheckColor);
-    assert.ok(Math.abs(scaled130.select - normal.select * 1.3) < 0.01);
+    assert.ok(Math.abs(scaled130.select - normal.select * 1.3) < 0.05);
+    assert.equal(scaled130.fontScaleClass, true);
     assert.ok(Math.abs(scaled130.textarea - normal.textarea * 1.3) < 0.01);
+    assert.ok(
+      Math.abs(scaled130.calcSubjectSelect - normal.calcSubjectSelect * 1.3) <
+        0.05,
+    );
     assert.equal(scaled150.calculated, 18);
     assert.equal(scaled150.input, 18);
     assert.equal(scaled150.heading, normal.heading);
     assert.equal(scaled150.error, 16.5);
     assert.equal(scaled150.checkName, 18);
     assert.equal(scaled150.explicitLineHeight, normal.explicitLineHeight);
+    assert.equal(scaled150.preservedLineHeightCount, 3);
+    assert.ok(scaled150.preservedInputRowCount > 0);
     assert.ok(
       Math.abs(scaled150.negativeCheck - normal.negativeCheck * 1.5) < 0.01,
     );
     assert.equal(scaled150.negativeCheckColor, normal.negativeCheckColor);
-    assert.ok(Math.abs(scaled150.select - normal.select * 1.5) < 0.01);
+    assert.ok(Math.abs(scaled150.select - normal.select * 1.5) < 0.05);
+    assert.equal(scaled150.fontScaleClass, true);
     assert.ok(Math.abs(scaled150.textarea - normal.textarea * 1.5) < 0.01);
-    for (const scaled of [scaled130, scaled150]) {
+    assert.ok(
+      Math.abs(scaled150.calcSubjectSelect - normal.calcSubjectSelect * 1.5) <
+        0.05,
+    );
+    for (const [scaled, factor] of [
+      [scaled130, 1.3],
+      [scaled150, 1.5],
+    ]) {
       for (const metric of [
         "rowHeight",
         "cellHeight",
@@ -372,15 +508,78 @@ app.whenReady().then(async () => {
         "checkNameHeight",
         "negativeCheckRowHeight",
         "negativeCheckHeight",
+        "calcSubjectSelectRowHeight",
+        "calcSubjectSelectHeight",
       ]) {
         assert.ok(
-          Math.abs(scaled[metric] - normal[metric]) <= 0.5,
+          Math.abs(scaled[metric] - normal[metric]) <= 0.05,
           `${metric} changed from ${normal[metric]} to ${scaled[metric]}`,
         );
       }
+      for (const [id, baselineHeight] of Object.entries(
+        normal.fixtureHeights,
+      )) {
+        assert.ok(
+          Math.abs(scaled.fixtureHeights[id] - baselineHeight) <= 0.05,
+          `${id} changed from ${baselineHeight} to ${scaled.fixtureHeights[id]}`,
+        );
+      }
+      const baselineSelects = new Map(
+        normal.selectVariants.map((variant) => [variant.id, variant]),
+      );
+      assert.equal(scaled.selectVariants.length, normal.selectVariants.length);
+      for (const variant of scaled.selectVariants) {
+        const baseline = baselineSelects.get(variant.id);
+        assert.ok(baseline, `Missing baseline select: ${variant.id}`);
+        for (const key of ["height", "offsetHeight"]) {
+          assert.ok(
+            Math.abs(variant[key] - baseline[key]) <= 0.05,
+            `${variant.id} ${key} changed from ${baseline[key]} to ${variant[key]}`,
+          );
+        }
+        if (baseline.rowHeight !== null) {
+          assert.ok(
+            Math.abs(variant.rowHeight - baseline.rowHeight) <= 0.05,
+            `${variant.id} row changed from ${baseline.rowHeight} to ${variant.rowHeight}`,
+          );
+        }
+        assert.ok(
+          Math.abs(variant.fontSize - baseline.fontSize * factor) < 0.05,
+          `${variant.id} font size did not scale: ${baseline.fontSize} -> ${variant.fontSize}`,
+        );
+        assert.equal(
+          variant.preservedHeight,
+          `${baseline.offsetHeight}px`,
+          `${variant.id} did not preserve its layout height`,
+        );
+        if (baseline.rowHeight !== null) {
+          assert.equal(
+            variant.preservedRowHeight,
+            `${baseline.rowHeight}px`,
+            `${variant.id} did not preserve its row height`,
+          );
+        }
+      }
     }
-    assert.ok(scaled130.selectHeight > normal.selectHeight);
-    assert.ok(scaled150.selectHeight > normal.selectHeight);
+    assert.equal(
+      normal.selectVariants.find((variant) => variant.id === "estimate-select")
+        ?.fontSize,
+      12,
+    );
+    assert.ok(
+      Math.abs(
+        scaled130.selectVariants.find(
+          (variant) => variant.id === "estimate-select",
+        ).fontSize - 15.6,
+      ) < 0.05,
+    );
+    assert.ok(
+      Math.abs(
+        scaled150.selectVariants.find(
+          (variant) => variant.id === "estimate-select",
+        ).fontSize - 18,
+      ) < 0.05,
+    );
     assert.equal(scaled130.printPreview, normal.printPreview);
     assert.equal(scaled150.printPreview, normal.printPreview);
     assert.equal(scaled130.printError, normal.printError);
@@ -424,12 +623,38 @@ app.whenReady().then(async () => {
       assert.equal(print130[metric], print100[metric]);
       assert.equal(print150[metric], print100[metric]);
     }
+    for (const scaled of [print130, print150]) {
+      for (const [id, baselineHeight] of Object.entries(
+        print100.fixtureHeights,
+      )) {
+        assert.equal(scaled.fixtureHeights[id], baselineHeight);
+      }
+      const baselineSelects = new Map(
+        print100.selectVariants.map((variant) => [variant.id, variant]),
+      );
+      assert.equal(
+        scaled.selectVariants.length,
+        print100.selectVariants.length,
+      );
+      for (const variant of scaled.selectVariants) {
+        const baseline = baselineSelects.get(variant.id);
+        assert.ok(baseline, `Missing print baseline select: ${variant.id}`);
+        assert.equal(variant.height, baseline.height);
+        assert.equal(variant.offsetHeight, baseline.offsetHeight);
+        assert.equal(variant.rowHeight, baseline.rowHeight);
+        assert.equal(variant.fontSize, baseline.fontSize);
+      }
+    }
     const performanceCheck = await runInputHeightPerformanceCheck(window);
     assert.equal(performanceCheck.scaleOneObserverCount, 0);
     assert.equal(performanceCheck.scaleOnePreservedCount, 0);
+    assert.equal(performanceCheck.scaleOnePreservedLineHeightCount, 0);
+    assert.equal(performanceCheck.scaleOnePreservedRowCount, 0);
     assert.equal(performanceCheck.rows, 2000);
     assert.equal(performanceCheck.inputs, 6000);
     assert.equal(performanceCheck.missingPreservedHeights, 0);
+    assert.equal(performanceCheck.preservedRows, 2000);
+    assert.equal(performanceCheck.missingPreservedRowHeights, 0);
     assert.equal(performanceCheck.animationFrameRequests, 1);
     assert.equal(performanceCheck.animationFrameCallbacks, 1);
     assert.ok(

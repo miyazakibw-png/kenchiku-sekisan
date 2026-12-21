@@ -1774,6 +1774,80 @@ function polygonArea(poly: CeilingPoint[]): number {
   return Math.abs(sum) / 2;
 }
 
+function polygonIntersectionArea(
+  subject: CeilingPoint[],
+  clip: CeilingPoint[],
+): number {
+  if (subject.length < 3 || clip.length < 3) return 0;
+  const clipOrientation =
+    clip.reduce((sum, point, index) => {
+      const next = clip[(index + 1) % clip.length];
+      return sum + point.x * next.y - next.x * point.y;
+    }, 0) >= 0
+      ? 1
+      : -1;
+  let output = subject;
+
+  const intersection = (
+    start: CeilingPoint,
+    end: CeilingPoint,
+    clipStart: CeilingPoint,
+    clipEnd: CeilingPoint,
+  ): CeilingPoint => {
+    const direction = { x: end.x - start.x, y: end.y - start.y };
+    const clipDirection = {
+      x: clipEnd.x - clipStart.x,
+      y: clipEnd.y - clipStart.y,
+    };
+    const denominator =
+      direction.x * clipDirection.y - direction.y * clipDirection.x;
+    if (Math.abs(denominator) < 1e-12) return end;
+    const gap = { x: clipStart.x - start.x, y: clipStart.y - start.y };
+    const rate =
+      (gap.x * clipDirection.y - gap.y * clipDirection.x) / denominator;
+    return {
+      x: start.x + direction.x * rate,
+      y: start.y + direction.y * rate,
+    };
+  };
+
+  for (let index = 0; index < clip.length; index += 1) {
+    const clipStart = clip[index];
+    const clipEnd = clip[(index + 1) % clip.length];
+    const clipEdge = {
+      x: clipEnd.x - clipStart.x,
+      y: clipEnd.y - clipStart.y,
+    };
+    const isInside = (point: CeilingPoint): boolean => {
+      const offset = {
+        x: point.x - clipStart.x,
+        y: point.y - clipStart.y,
+      };
+      return (
+        (clipEdge.x * offset.y - clipEdge.y * offset.x) * clipOrientation >=
+        -1e-9
+      );
+    };
+    const input = output;
+    output = [];
+    if (input.length === 0) return 0;
+    let start = input[input.length - 1];
+    for (const end of input) {
+      const startInside = isInside(start);
+      const endInside = isInside(end);
+      if (endInside) {
+        if (!startInside)
+          output.push(intersection(start, end, clipStart, clipEnd));
+        output.push(end);
+      } else if (startInside) {
+        output.push(intersection(start, end, clipStart, clipEnd));
+      }
+      start = end;
+    }
+  }
+  return polygonArea(output);
+}
+
 function polygonCenter(poly: CeilingPoint[]): CeilingPoint {
   let sum = 0;
   let x = 0;
@@ -1820,6 +1894,10 @@ export interface CeilingBeamFootprint {
   center: CeilingPoint;
   /** 長さ×Ｗ幅 */
   area: number;
+  /** 梁底の形 */
+  poly?: CeilingPoint[];
+  /** 梁底の元の行 */
+  elementId?: string;
 }
 
 /** 壁付き梁型・天井付梁型が天井から取る場所（長さ×Ｗ幅）とその中央 */
@@ -1845,6 +1923,8 @@ export function beamFootprints(
       return freeBeamPolys(element, solved, elements).map((poly) => ({
         center: polygonCenter(poly),
         area: round2(Math.abs(polygonArea(poly))),
+        poly,
+        elementId: element.id,
       }));
     }
     const pieces = lines.filter(
@@ -1853,13 +1933,27 @@ export function beamFootprints(
     const normal = inwardNormal(points, index);
     // 壁付き梁型は壁と線の間、天井付梁型は2本の線の間が梁底
     const step = element.kind === "wallBeam" ? -width / 2 : width / 2;
-    return pieces.map((line) => ({
-      center: {
-        x: (line.a.x + line.b.x) / 2 + normal.x * step,
-        y: (line.a.y + line.b.y) / 2 + normal.y * step,
-      },
-      area: round2(line.length * width),
-    }));
+    const footprintStep = element.kind === "wallBeam" ? -width : width;
+    return pieces.map((line) => {
+      const offset = {
+        x: normal.x * footprintStep,
+        y: normal.y * footprintStep,
+      };
+      return {
+        center: {
+          x: (line.a.x + line.b.x) / 2 + normal.x * step,
+          y: (line.a.y + line.b.y) / 2 + normal.y * step,
+        },
+        area: round2(line.length * width),
+        poly: [
+          line.a,
+          line.b,
+          { x: line.b.x + offset.x, y: line.b.y + offset.y },
+          { x: line.a.x + offset.x, y: line.a.y + offset.y },
+        ],
+        elementId: element.id,
+      };
+    });
   });
 }
 
@@ -2005,8 +2099,9 @@ function regionPieces(
 
   // 梁型（壁付き・天井付）が取る梁底が区画の中に残っていれば、その区画の天井面積から引く
   const beams = beamFootprints(elements, solved, roomCeilingHeight);
+  const elementById = new Map(elements.map((element) => [element.id, element]));
 
-  const pieces = polygons.map((poly) => {
+  const piecesWithoutArea = polygons.map((poly) => {
     const center = polygonCenter(poly);
     const found = dropAt(
       elements,
@@ -2049,9 +2144,7 @@ function regionPieces(
     return {
       poly,
       center,
-      area: beam
-        ? polygonArea(poly)
-        : Math.max(0, polygonArea(poly) - footprint),
+      footprint,
       drop: beam
         ? (beamDepth ?? found.drop)
         : noted === null
@@ -2067,6 +2160,39 @@ function regionPieces(
       elementIds: beam ? [] : found.elementIds,
       boundaryIds,
       beam,
+    };
+  });
+  const nonBeamPieces = piecesWithoutArea.filter((piece) => !piece.beam);
+  const pieces = piecesWithoutArea.map((piece) => {
+    if (piece.beam) return { ...piece, area: polygonArea(piece.poly) };
+    const missedFootprint = beams.reduce((sum, footprint) => {
+      if (
+        footprint.poly === undefined ||
+        inside(piece.poly, footprint.center) ||
+        nonBeamPieces.some((other) => inside(other.poly, footprint.center))
+      ) {
+        return sum;
+      }
+      const element =
+        footprint.elementId === undefined
+          ? undefined
+          : elementById.get(footprint.elementId);
+      if (element === undefined) return sum;
+      const depth = elementDrop(element, roomCeilingHeight);
+      if (depth !== null && depth < piece.drop - 1e-6) return sum;
+      return sum + polygonIntersectionArea(piece.poly, footprint.poly);
+    }, 0);
+    const area = Math.max(
+      0,
+      polygonArea(piece.poly) - piece.footprint - missedFootprint,
+    );
+    return {
+      ...piece,
+      area:
+        area +
+        (missedFootprint > 0
+          ? Number.EPSILON * Math.max(1, Math.abs(area)) * 2
+          : 0),
     };
   });
 
