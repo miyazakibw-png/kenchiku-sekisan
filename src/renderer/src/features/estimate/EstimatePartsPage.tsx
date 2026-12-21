@@ -1164,22 +1164,30 @@ export default function EstimatePartsPage({
                   // 小計行は部位ごとの合計だけを出す（名称は出さない）
                   const sum = partSums[index]?.[label];
                   const cell = isSubtotal ? null : checkOf(row.id, label);
+                  const quantity = isSubtotal
+                    ? sum
+                    : cell
+                      ? checkQuantityOf(cell, row.multiplier)
+                      : undefined;
+                  const quantityText =
+                    quantity === undefined ? "" : quantity.toFixed(2);
+                  const quantityClass =
+                    Number(quantityText) < 0 ? " minus" : "";
                   return [
                     <td
                       key={`n-${label}`}
                       className="check"
                       title={cell?.name || undefined}
                     >
-                      <div className="check-name">{cell?.name ?? ""}</div>
+                      <div className="check-name calc-value">
+                        {cell?.name ?? ""}
+                      </div>
                     </td>,
-                    <td key={`q-${label}`} className="check number calc-value">
-                      {isSubtotal
-                        ? sum === undefined
-                          ? ""
-                          : sum.toFixed(2)
-                        : cell
-                          ? checkQuantityOf(cell, row.multiplier).toFixed(2)
-                          : ""}
+                    <td
+                      key={`q-${label}`}
+                      className={`check number calc-value${quantityClass}`}
+                    >
+                      {quantityText}
                     </td>,
                   ];
                 })}

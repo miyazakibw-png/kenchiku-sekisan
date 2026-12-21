@@ -170,6 +170,18 @@ export function selectorTargetsInput(
   return classesInCompound(compound).some((name) => classes.has(name));
 }
 
+function selectorTargetsTextControl(
+  selector: string,
+  inputOnlyClasses: readonly string[] = INPUT_ONLY_CLASSES,
+): boolean {
+  const compound = lastCompound(selector);
+  const type = /^([a-zA-Z_][\w-]*|\*)/.exec(compound)?.[1]?.toLowerCase();
+  if (type && type !== "*") return type === "input" || type === "textarea";
+  return classesInCompound(compound).some((name) =>
+    inputOnlyClasses.includes(name),
+  );
+}
+
 export function isInsidePrint(rule: Rule): boolean {
   let parent: PostcssNode | undefined | null = rule.parent;
   while (parent) {
@@ -242,12 +254,27 @@ function scaledSize(value: string): string {
   return `calc(${value} * ${INPUT_FONT_SCALE_VALUE})`;
 }
 
+function hasLaterLineHeight(
+  declaration: import("postcss").Declaration,
+): boolean {
+  let next = declaration.next();
+  while (next) {
+    if (next.type === "decl" && next.prop.toLowerCase() === "line-height")
+      return true;
+    next = next.next();
+  }
+  return false;
+}
+
 function transformRule(rule: Rule): void {
   const originalSelectors = splitSelectors(rule.selector);
   const inputSelectors = originalSelectors.filter((selector) =>
     selectorTargetsInput(selector),
   );
   if (inputSelectors.length === 0) return;
+  const textControlSelectors = inputSelectors.filter((selector) =>
+    selectorTargetsTextControl(selector),
+  );
 
   const otherSelectors = originalSelectors.filter(
     (selector) => !selectorTargetsInput(selector),
@@ -277,16 +304,38 @@ function transformRule(rule: Rule): void {
       const value = declaration.value.trim();
       if (value.toLowerCase() === "inherit") {
         const next = declaration.next();
-        if (
+        const hasScaledFontSize =
           next?.type === "decl" &&
           next.prop.toLowerCase() === "font-size" &&
-          next.value.includes("--input-font-scale")
-        ) {
-          continue;
+          next.value.includes("--input-font-scale");
+        if (!hasScaledFontSize) {
+          declaration.after({
+            prop: "font-size",
+            value: scaledSize("1em"),
+            important: declaration.important,
+          });
         }
-        declaration.after({
-          prop: "font-size",
-          value: scaledSize("1em"),
+        if (
+          textControlSelectors.length === 0 ||
+          hasLaterLineHeight(declaration)
+        )
+          continue;
+        const hasInheritedLineHeight = declarations.some(
+          (item) =>
+            item.prop.toLowerCase() === "line-height" &&
+            item.value.includes("--input-inherited-line-height"),
+        );
+        if (hasInheritedLineHeight) continue;
+        const fontSize = declaration.next();
+        const insertionPoint =
+          fontSize?.type === "decl" &&
+          fontSize.prop.toLowerCase() === "font-size" &&
+          fontSize.value.includes("--input-font-scale")
+            ? fontSize
+            : declaration;
+        insertionPoint.after({
+          prop: "line-height",
+          value: "var(--input-inherited-line-height, inherit)",
           important: declaration.important,
         });
         continue;

@@ -43,6 +43,86 @@ textarea {
   font-size: calc(1em * var(--input-font-scale, 1));
 }
 
+@media screen {
+  :where(:root.input-font-scaled) :where(input, textarea) {
+    height: var(--input-preserved-height, auto);
+    line-height: calc(
+      1em / var(--input-font-scale, 1) *
+        var(--input-ua-line-ratio, var(--input-line-ratio, 1.2))
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(input, textarea, .mark-label, .title-text) {
+    --input-inherited-line-height: calc(
+      1em / var(--input-font-scale, 1) * var(--input-line-ratio, 1.2)
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(
+      :is(td, span, div):is(.num, .qty, .calc-value):not(.no-calc-scale):not(
+          :has(input, select, textarea)
+        ):not(
+          :is(
+            .calc-print-sheet *,
+            .calc-print-page *,
+            .aggregate-print-page *,
+            .room-calc-print-page *,
+            .summary-sheet-print *,
+            .summary-sheet-page *,
+            .furniture-print *
+          )
+        )
+    ) {
+    line-height: calc(
+      1em / var(--input-font-scale, 1) * var(--input-line-ratio, 1.2)
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(
+      .check-name.calc-value:not(.no-calc-scale):not(
+          :has(input, select, textarea)
+        ):not(
+          :is(
+            .calc-print-sheet *,
+            .calc-print-page *,
+            .aggregate-print-page *,
+            .room-calc-print-page *,
+            .summary-sheet-print *,
+            .summary-sheet-page *,
+            .furniture-print *
+          )
+        )
+    ) {
+    line-height: calc(
+      1em / var(--input-font-scale, 1) *
+        var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(
+      td.num.error:not(.no-calc-scale):not(:has(input, select, textarea)):not(
+          :is(
+            .calc-print-sheet *,
+            .calc-print-page *,
+            .aggregate-print-page *,
+            .room-calc-print-page *,
+            .summary-sheet-print *,
+            .summary-sheet-page *,
+            .furniture-print *
+          )
+        )
+    ) {
+    line-height: calc(
+      1em / var(--input-font-scale, 1) *
+        var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+    );
+  }
+}
+
 html,
 body,
 #root {

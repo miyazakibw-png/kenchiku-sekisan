@@ -3,23 +3,120 @@
   <head>
     <meta charset="utf-8" />
     <title>Computed number font scale fixture</title>
+    <style>
+      #explicit-line-height {
+        line-height: 18px;
+      }
+    </style>
   </head>
   <body>
     <div class="room-calc-sheet">
       <table class="calc">
         <tbody>
-          <tr>
+          <tr id="calc-row">
             <td id="calc-value" class="num">12.34</td>
             <td id="input-cell" class="num">
               <input id="calc-input" value="12.34" />
             </td>
             <th id="heading" class="num">見出し</th>
           </tr>
-          <tr>
+          <tr id="select-row">
+            <td id="select-cell" colspan="3">
+              <select id="calc-select">
+                <option>選択肢</option>
+              </select>
+            </td>
+          </tr>
+          <tr id="textarea-row">
+            <td colspan="3">
+              <textarea id="calc-textarea" rows="1">入力欄</textarea>
+            </td>
+          </tr>
+          <tr id="explicit-line-row">
+            <td colspan="3">
+              <input id="explicit-line-height" value="入力欄" />
+            </td>
+          </tr>
+          <tr id="error-row">
             <td id="error-value" class="num error">式に誤りがあります</td>
           </tr>
         </tbody>
       </table>
+    </div>
+    <div class="estimate-page">
+      <table class="estimate">
+        <tbody>
+          <tr id="check-name-row">
+            <td class="check">
+              <div id="check-name" class="check-name calc-value">
+                チェック表の名称
+              </div>
+            </td>
+          </tr>
+          <tr id="negative-check-row">
+            <td
+              id="negative-check-quantity"
+              class="check number calc-value minus"
+            >
+              -1.00
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <table class="calc">
+      <tbody>
+        <tr>
+          <td id="print-media-value" class="num">12.34</td>
+          <td id="print-media-input-cell" class="num">
+            <input id="print-media-input" value="12.34" />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div style="position: absolute; left: -10000px; top: 0">
+      <div class="pit-list">
+        <select id="pit-select">
+          <option>ピット</option>
+        </select>
+      </div>
+      <div class="frame-sheet-page">
+        <div class="rooms lines-kind">
+          <table class="grid">
+            <tbody>
+              <tr>
+                <td>
+                  <select id="frame-select">
+                    <option>軸組</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="room-sheet-page">
+        <div class="edges">
+          <table class="grid">
+            <tbody>
+              <tr>
+                <td>
+                  <select id="room-select">
+                    <option>部屋</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="fireproof-drawing-body">
+        <div class="beam-inputs">
+          <select id="fireproof-select">
+            <option>耐火</option>
+          </select>
+        </div>
+      </div>
     </div>
     <div class="room-calc-print-page">
       <div class="room-calc-sheet">

@@ -101,6 +101,12 @@ table.estimate td.check.number {
   min-width: 7ch;
 }
 
+@media screen {
+  table.estimate td.check.number.minus {
+    color: #dc2626;
+  }
+}
+
 table.estimate {
   --estimate-parts-action-size: 25px;
 }

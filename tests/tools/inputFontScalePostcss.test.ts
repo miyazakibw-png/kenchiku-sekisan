@@ -47,6 +47,33 @@ describe("input font scale PostCSS transform", () => {
     expect(result).toContain(`font-size: calc(1em * ${SCALE})`);
   });
 
+  it("keeps inherited text-control line height adjustable only when scaled", () => {
+    const result = transformInputFontScale(
+      "input { font: inherit; } select { font: inherit; } .mark-label { font: inherit; }",
+    );
+
+    expect(result).toContain(
+      "input { font: inherit; font-size: calc(1em * var(--input-font-scale, 1)); line-height: var(--input-inherited-line-height, inherit); }",
+    );
+    expect(result).toContain(
+      "select { font: inherit; font-size: calc(1em * var(--input-font-scale, 1)); }",
+    );
+    expect(result).toContain(
+      ".mark-label { font: inherit; font-size: calc(1em * var(--input-font-scale, 1)); line-height: var(--input-inherited-line-height, inherit); }",
+    );
+  });
+
+  it("preserves an explicit line-height after font: inherit", () => {
+    const result = transformInputFontScale(
+      "input { font: inherit; line-height: 18px; }",
+    );
+
+    expect(result).toContain(
+      "font-size: calc(1em * var(--input-font-scale, 1)); line-height: 18px;",
+    );
+    expect(result).not.toContain("--input-inherited-line-height");
+  });
+
   it("scales the size in a font shorthand", () => {
     const result = transformInputFontScale(
       "input { font: italic 700 12px/1.25 Arial, sans-serif; }",
