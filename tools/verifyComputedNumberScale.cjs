@@ -3,10 +3,32 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow } = require("electron");
+const esbuild = require("esbuild");
 
 const repoRoot = path.resolve(__dirname, "..");
 const fixturePath = path.join(__dirname, "computedNumberScaleFixture.html");
 const rendererAssets = path.join(repoRoot, "out", "renderer", "assets");
+
+async function buildInputFontScaleHook() {
+  const { outputFiles } = await esbuild.build({
+    entryPoints: [
+      path.join(
+        repoRoot,
+        "src",
+        "renderer",
+        "src",
+        "hooks",
+        "useInputFontScale.ts",
+      ),
+    ],
+    bundle: true,
+    format: "iife",
+    globalName: "InputFontScaleHook",
+    platform: "browser",
+    write: false,
+  });
+  return outputFiles[0].text;
+}
 
 function getRendererCssFiles() {
   const cssFiles = fs
@@ -22,24 +44,11 @@ function getRendererCssFiles() {
 async function measure(window, scale) {
   return window.webContents.executeJavaScript(`
     (() => {
+      window.__applyInputFontScale(${scale});
       const root = document.documentElement;
       const controls = [
         ...document.querySelectorAll("input, textarea"),
       ];
-      if (${scale} === 1) {
-        controls.forEach((control) =>
-          control.style.removeProperty("--input-preserved-height"),
-        );
-      } else if (!root.classList.contains("input-font-scaled")) {
-        controls.forEach((control) =>
-          control.style.setProperty(
-            "--input-preserved-height",
-            control.getBoundingClientRect().height + "px",
-          ),
-        );
-      }
-      root.style.setProperty("--input-font-scale", "${scale}");
-      root.classList.toggle("input-font-scaled", ${scale} !== 1);
       const height = (id) => {
         const element = document.getElementById(id);
         if (!element) throw new Error("Missing fixture element: " + id);
@@ -66,53 +75,33 @@ async function measure(window, scale) {
       };
       const color = (id) =>
         getComputedStyle(document.getElementById(id)).color;
-      const measureLineRatio = (fontFamily, text = "Mg", fontSize = "100px") => {
-        const span = document.createElement("span");
-        Object.assign(span.style, {
+      if (!window.__inputFontMetrics) {
+        const appFontFamily = getComputedStyle(document.body).fontFamily;
+        const uaInput = document.createElement("input");
+        Object.assign(uaInput.style, {
           position: "absolute",
           visibility: "hidden",
-          display: "inline-block",
-          fontFamily,
-          fontSize,
-          lineHeight: "normal",
-          whiteSpace: "nowrap",
-          padding: "0",
-          margin: "0",
-          border: "0",
         });
-        span.textContent = text;
-        document.body.append(span);
-        const ratio = span.getBoundingClientRect().height / Number.parseFloat(fontSize);
-        span.remove();
-        return ratio;
-      };
-      const appFontFamily = getComputedStyle(document.body).fontFamily;
-      const appLineRatio = measureLineRatio(appFontFamily, "Mg");
-      const appCjkLineRatio = measureLineRatio(appFontFamily, "あ");
-      const uaInput = document.createElement("input");
-      Object.assign(uaInput.style, {
-        position: "absolute",
-        visibility: "hidden",
-      });
-      document.body.append(uaInput);
-      const uaFontFamily = getComputedStyle(uaInput).fontFamily;
-      uaInput.remove();
-      const uaLineRatio =
-        uaFontFamily === appFontFamily
-          ? appLineRatio
-          : measureLineRatio(uaFontFamily);
-      root.style.setProperty("--input-line-ratio", String(appLineRatio));
-      root.style.setProperty(
-        "--input-cjk-line-ratio",
-        String(appCjkLineRatio),
-      );
-      root.style.setProperty("--input-ua-line-ratio", String(uaLineRatio));
+        document.body.append(uaInput);
+        const uaFontFamily = getComputedStyle(uaInput).fontFamily;
+        uaInput.remove();
+        window.__inputFontMetrics = { appFontFamily, uaFontFamily };
+      }
       return {
-        appFontFamily,
-        appLineRatio,
-        appCjkLineRatio,
-        uaFontFamily,
-        uaLineRatio,
+        appFontFamily: window.__inputFontMetrics.appFontFamily,
+        appLineRatio: Number(root.style.getPropertyValue("--input-line-ratio")),
+        appCjkLineRatio: Number(
+          root.style.getPropertyValue("--input-cjk-line-ratio"),
+        ),
+        uaFontFamily: window.__inputFontMetrics.uaFontFamily,
+        uaLineRatio: Number(
+          root.style.getPropertyValue("--input-ua-line-ratio"),
+        ),
+        inputHeightObserverActive:
+          window.__inputHeightObserverStats.active,
+        preservedInputCount: controls.filter((control) =>
+          control.style.getPropertyValue("--input-preserved-height"),
+        ).length,
         rowHeight: height("calc-row"),
         cellHeight: height("calc-value"),
         calculated: fontSize("calc-value"),
@@ -157,12 +146,126 @@ async function measure(window, scale) {
   `);
 }
 
+async function runInputHeightPerformanceCheck(window) {
+  return window.webContents.executeJavaScript(`
+    (async () => {
+      const applyScale = window.__applyInputFontScale;
+      const preservedHeightProperty = "--input-preserved-height";
+      const createInputRow = () => {
+        const row = document.createElement("tr");
+        for (let column = 0; column < 3; column += 1) {
+          const cell = document.createElement("td");
+          cell.className = "num";
+          cell.append(document.createElement("input"));
+          row.append(cell);
+        }
+        return row;
+      };
+
+      applyScale(1);
+      const table = document.querySelector(".room-calc-sheet table.calc");
+      const baselineRow = createInputRow();
+      baselineRow.id = "perf-baseline-row";
+      table.tBodies[0].append(baselineRow);
+      const baselineInputHeight =
+        baselineRow.querySelector("input").offsetHeight;
+      const baselineRowHeight = baselineRow.offsetHeight;
+      const scaleOneObserverCount =
+        window.__inputHeightObserverStats.active;
+      const scaleOnePreservedCount = [
+        ...document.querySelectorAll("input, textarea"),
+      ].filter((control) =>
+        control.style.getPropertyValue(preservedHeightProperty),
+      ).length;
+
+      applyScale(1.3);
+      const existingRowHeightBefore =
+        document.getElementById("calc-row").offsetHeight;
+      const perfBody = document.createElement("tbody");
+      const fragment = document.createDocumentFragment();
+      for (let rowIndex = 0; rowIndex < 2000; rowIndex += 1) {
+        fragment.append(createInputRow());
+      }
+
+      const originalRequestAnimationFrame =
+        window.requestAnimationFrame;
+      let animationFrameRequests = 0;
+      let animationFrameCallbacks = 0;
+      window.requestAnimationFrame = (callback) => {
+        animationFrameRequests += 1;
+        return originalRequestAnimationFrame.call(window, (time) => {
+          animationFrameCallbacks += 1;
+          callback(time);
+        });
+      };
+
+      const startedAt = performance.now();
+      perfBody.append(fragment);
+      table.append(perfBody);
+      const performanceResult = await new Promise((resolve, reject) => {
+        let attempts = 0;
+        const check = () => {
+          const inputs = [...perfBody.querySelectorAll("input, textarea")];
+          const allPreserved = inputs.every((control) =>
+            control.style.getPropertyValue(preservedHeightProperty),
+          );
+          if (!allPreserved) {
+            attempts += 1;
+            if (attempts > 200) {
+              window.requestAnimationFrame =
+                originalRequestAnimationFrame;
+              reject(new Error("Timed out waiting for preserved heights"));
+              return;
+            }
+            setTimeout(check, 0);
+            return;
+          }
+
+          const inputHeights = inputs.map((control) => control.offsetHeight);
+          const rows = [...perfBody.querySelectorAll("tr")];
+          const rowHeights = rows.map((row) => row.offsetHeight);
+          const min = (values) => Math.min(...values);
+          const max = (values) => Math.max(...values);
+          window.requestAnimationFrame = originalRequestAnimationFrame;
+          resolve({
+            rows: rows.length,
+            inputs: inputs.length,
+            elapsedMs: performance.now() - startedAt,
+            animationFrameRequests,
+            animationFrameCallbacks,
+            missingPreservedHeights: inputs.filter(
+              (control) =>
+                !control.style.getPropertyValue(preservedHeightProperty),
+            ).length,
+            baselineInputHeight,
+            minInputHeight: min(inputHeights),
+            maxInputHeight: max(inputHeights),
+            baselineRowHeight,
+            minRowHeight: min(rowHeights),
+            maxRowHeight: max(rowHeights),
+            existingRowHeightBefore,
+            existingRowHeightAfter:
+              document.getElementById("calc-row").offsetHeight,
+            observerActive: window.__inputHeightObserverStats.active,
+          });
+        };
+        setTimeout(check, 0);
+      });
+      return {
+        scaleOneObserverCount,
+        scaleOnePreservedCount,
+        ...performanceResult,
+      };
+    })()
+  `);
+}
+
 app.whenReady().then(async () => {
   let window;
   try {
     window = new BrowserWindow({
       show: false,
-      webPreferences: { sandbox: false },
+      webPreferences: { backgroundThrottling: false, sandbox: false },
     });
     await window.loadFile(fixturePath);
     const cssUrls = getRendererCssFiles().map(
@@ -185,6 +288,39 @@ app.whenReady().then(async () => {
       )
     `);
 
+    const hookBundle = await buildInputFontScaleHook();
+    await window.webContents.executeJavaScript(`
+      ${hookBundle}
+      window.__applyInputFontScale =
+        InputFontScaleHook.applyInputFontScale;
+      const NativeMutationObserver = window.MutationObserver;
+      window.__inputHeightObserverStats = { created: 0, active: 0 };
+      window.MutationObserver = class extends NativeMutationObserver {
+        constructor(callback) {
+          super(callback);
+          this.trackedAsActive = false;
+          window.__inputHeightObserverStats.created += 1;
+        }
+
+        observe(target, options) {
+          super.observe(target, options);
+          if (!this.trackedAsActive) {
+            this.trackedAsActive = true;
+            window.__inputHeightObserverStats.active += 1;
+          }
+        }
+
+        disconnect() {
+          super.disconnect();
+          if (this.trackedAsActive) {
+            this.trackedAsActive = false;
+            window.__inputHeightObserverStats.active -= 1;
+          }
+        }
+      };
+      true;
+    `);
+
     const normal = await measure(window, 1);
     const scaled130 = await measure(window, 1.3);
     const scaled150 = await measure(window, 1.5);
@@ -196,6 +332,8 @@ app.whenReady().then(async () => {
     assert.equal(normal.explicitLineHeight, "18px");
     assert.equal(normal.negativeCheck, 14);
     assert.equal(normal.negativeCheckColor, "rgb(220, 38, 38)");
+    assert.equal(normal.inputHeightObserverActive, 0);
+    assert.equal(normal.preservedInputCount, 0);
     assert.equal(scaled130.calculated, 15.6);
     assert.equal(scaled130.input, 15.6);
     assert.equal(scaled130.heading, normal.heading);
@@ -286,6 +424,40 @@ app.whenReady().then(async () => {
       assert.equal(print130[metric], print100[metric]);
       assert.equal(print150[metric], print100[metric]);
     }
+    const performanceCheck = await runInputHeightPerformanceCheck(window);
+    assert.equal(performanceCheck.scaleOneObserverCount, 0);
+    assert.equal(performanceCheck.scaleOnePreservedCount, 0);
+    assert.equal(performanceCheck.rows, 2000);
+    assert.equal(performanceCheck.inputs, 6000);
+    assert.equal(performanceCheck.missingPreservedHeights, 0);
+    assert.equal(performanceCheck.animationFrameRequests, 1);
+    assert.equal(performanceCheck.animationFrameCallbacks, 1);
+    assert.ok(
+      Math.abs(
+        performanceCheck.minInputHeight - performanceCheck.baselineInputHeight,
+      ) <= 0.5,
+    );
+    assert.ok(
+      Math.abs(
+        performanceCheck.maxInputHeight - performanceCheck.baselineInputHeight,
+      ) <= 0.5,
+    );
+    assert.ok(
+      Math.abs(
+        performanceCheck.minRowHeight - performanceCheck.baselineRowHeight,
+      ) <= 0.5,
+    );
+    assert.ok(
+      Math.abs(
+        performanceCheck.maxRowHeight - performanceCheck.baselineRowHeight,
+      ) <= 0.5,
+    );
+    assert.ok(
+      Math.abs(
+        performanceCheck.existingRowHeightAfter -
+          performanceCheck.existingRowHeightBefore,
+      ) <= 0.5,
+    );
     console.log(
       JSON.stringify(
         {
@@ -299,6 +471,7 @@ app.whenReady().then(async () => {
             scale1_3: print130,
             scale1_5: print150,
           },
+          performanceCheck,
           css: getRendererCssFiles(),
         },
         null,

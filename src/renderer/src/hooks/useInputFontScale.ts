@@ -10,6 +10,8 @@ const INPUT_PRESERVED_HEIGHT_PROPERTY = "--input-preserved-height";
 let lineHeightRatiosMeasured = false;
 let inputHeightObserver: MutationObserver | null = null;
 let inputHeightResizeHandler: (() => void) | null = null;
+let pendingInputHeights = new Set<TextControl>();
+let inputHeightFrame: number | null = null;
 
 function measureLineHeightRatio(fontFamily: string, text = "Mg"): number {
   const sample = document.createElement("span");
@@ -103,60 +105,112 @@ function isTextControl(element: Element): element is TextControl {
   );
 }
 
-function preserveInputHeight(control: TextControl): void {
-  if (
-    control.style.getPropertyValue(INPUT_PRESERVED_HEIGHT_PROPERTY) ||
-    !control.isConnected
-  ) {
-    return;
+function hasPreservedInputHeight(control: TextControl): boolean {
+  return Boolean(
+    control.style.getPropertyValue(INPUT_PRESERVED_HEIGHT_PROPERTY),
+  );
+}
+
+function queueInputHeight(control: TextControl): void {
+  if (!control.isConnected || hasPreservedInputHeight(control)) return;
+  pendingInputHeights.add(control);
+}
+
+function scheduleInputHeightBatch(): void {
+  if (inputHeightFrame !== null || pendingInputHeights.size === 0) return;
+  inputHeightFrame = window.requestAnimationFrame(() => {
+    inputHeightFrame = null;
+    const controls = [...pendingInputHeights];
+    pendingInputHeights.clear();
+    measureInputHeights(controls);
+    scheduleInputHeightBatch();
+  });
+}
+
+function measureInputHeights(controls: Iterable<TextControl>): void {
+  const candidates = [...new Set(controls)].filter(
+    (control) => control.isConnected && !hasPreservedInputHeight(control),
+  );
+  const previousScale = new Map<
+    TextControl,
+    { value: string; priority: string }
+  >();
+
+  for (const control of candidates) {
+    previousScale.set(control, {
+      value: control.style.getPropertyValue(INPUT_SCALE_PROPERTY),
+      priority: control.style.getPropertyPriority(INPUT_SCALE_PROPERTY),
+    });
+    control.style.setProperty(INPUT_SCALE_PROPERTY, "1");
   }
 
-  const currentHeight = control.getBoundingClientRect().height;
-  if (currentHeight <= 0) return;
+  const heights = candidates.map((control) => ({
+    control,
+    height: control.offsetHeight,
+  }));
 
-  const previousScale = control.style.getPropertyValue(INPUT_SCALE_PROPERTY);
-  const previousPriority =
-    control.style.getPropertyPriority(INPUT_SCALE_PROPERTY);
-  control.style.setProperty(INPUT_SCALE_PROPERTY, "1");
-  const unscaledHeight = control.getBoundingClientRect().height;
-  if (previousScale) {
-    control.style.setProperty(
-      INPUT_SCALE_PROPERTY,
-      previousScale,
-      previousPriority,
-    );
-  } else {
-    control.style.removeProperty(INPUT_SCALE_PROPERTY);
-  }
-
-  if (unscaledHeight > 0) {
-    control.style.setProperty(
-      INPUT_PRESERVED_HEIGHT_PROPERTY,
-      `${unscaledHeight}px`,
-    );
+  for (const { control, height } of heights) {
+    const previous = previousScale.get(control);
+    if (previous?.value) {
+      control.style.setProperty(
+        INPUT_SCALE_PROPERTY,
+        previous.value,
+        previous.priority,
+      );
+    } else {
+      control.style.removeProperty(INPUT_SCALE_PROPERTY);
+    }
+    if (
+      height > 0 &&
+      control.isConnected &&
+      !hasPreservedInputHeight(control)
+    ) {
+      control.style.setProperty(INPUT_PRESERVED_HEIGHT_PROPERTY, `${height}px`);
+    }
   }
 }
 
-function preserveInputHeightsIn(node: Node): void {
+function queueInputHeightsIn(node: Node): void {
   if (node instanceof Element && isTextControl(node)) {
-    preserveInputHeight(node);
+    queueInputHeight(node);
   }
   if (node instanceof Element) {
     node
       .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
         "input, textarea",
       )
-      .forEach(preserveInputHeight);
+      .forEach(queueInputHeight);
   }
 }
 
-function preserveCurrentInputHeights(): void {
+function queueCurrentInputHeights(): void {
   document
     .querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
-    .forEach(preserveInputHeight);
+    .forEach(queueInputHeight);
+  scheduleInputHeightBatch();
+}
+
+function styleVisibilityChanged(record: MutationRecord): boolean {
+  const target = record.target;
+  if (!(target instanceof Element)) return false;
+  const previousStyle = record.oldValue ?? "";
+  const currentStyle = target.getAttribute("style") ?? "";
+  const value = (style: string, property: string): string =>
+    new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "i")
+      .exec(style)?.[1]
+      ?.trim() ?? "";
+  return (
+    value(previousStyle, "display") !== value(currentStyle, "display") ||
+    value(previousStyle, "visibility") !== value(currentStyle, "visibility")
+  );
 }
 
 function clearInputHeightPreservation(): void {
+  if (inputHeightFrame !== null) {
+    window.cancelAnimationFrame(inputHeightFrame);
+    inputHeightFrame = null;
+  }
+  pendingInputHeights.clear();
   inputHeightObserver?.disconnect();
   inputHeightObserver = null;
   if (inputHeightResizeHandler) {
@@ -175,20 +229,32 @@ function observeInputHeights(): void {
   inputHeightObserver = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === "childList") {
-        record.addedNodes.forEach(preserveInputHeightsIn);
-      } else if (record.target instanceof Element) {
-        preserveInputHeightsIn(record.target);
+        record.addedNodes.forEach(queueInputHeightsIn);
+        continue;
       }
+      if (!(record.target instanceof Element)) continue;
+      if (
+        isTextControl(record.target) &&
+        hasPreservedInputHeight(record.target)
+      ) {
+        continue;
+      }
+      if (record.attributeName === "style" && !styleVisibilityChanged(record)) {
+        continue;
+      }
+      queueInputHeightsIn(record.target);
     }
+    scheduleInputHeightBatch();
   });
   inputHeightObserver.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "hidden", "style"],
+    attributeOldValue: true,
     childList: true,
     subtree: true,
   });
 
-  inputHeightResizeHandler = preserveCurrentInputHeights;
+  inputHeightResizeHandler = queueCurrentInputHeights;
   window.addEventListener("resize", inputHeightResizeHandler);
 }
 
@@ -197,7 +263,11 @@ export function applyInputFontScale(scale: InputFontScale): void {
   measureInputLineHeightRatios();
   const scaled = scale !== 1;
   if (scaled && !root.classList.contains("input-font-scaled")) {
-    preserveCurrentInputHeights();
+    measureInputHeights(
+      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        "input, textarea",
+      ),
+    );
   } else if (!scaled) {
     clearInputHeightPreservation();
   }
