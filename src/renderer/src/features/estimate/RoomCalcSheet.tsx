@@ -2882,6 +2882,10 @@ export default function RoomCalcSheet({
                   const lineResult = line
                     ? result.lines.get(line.id)
                     : undefined;
+                  const displayedPartTotal =
+                    detail !== undefined && setTotal !== null
+                      ? displayedValue(setTotal * (detail.coefficient || 1))
+                      : null;
                   const gridRow = rowStarts[setIndex] + rowIndex;
                   const focusDetail = (): void =>
                     focusHere({
@@ -3226,13 +3230,16 @@ export default function RoomCalcSheet({
                               }}
                             />
                           </td>
-                          <td className="num total">
-                            {setTotal !== null
-                              ? displayQuantity(
-                                  displayedValue(
-                                    setTotal * (detail.coefficient || 1),
-                                  ),
-                                )
+                          <td
+                            className={`num total${
+                              displayedPartTotal !== null &&
+                              displayedPartTotal < 0
+                                ? " minus"
+                                : ""
+                            }`}
+                          >
+                            {displayedPartTotal !== null
+                              ? displayQuantity(displayedPartTotal)
                               : ""}
                           </td>
                         </>
@@ -3321,7 +3328,13 @@ export default function RoomCalcSheet({
                               ? lineResult?.error
                               : lineResult?.text}
                           </td>
-                          <td className="num">{lineResult?.totalText ?? ""}</td>
+                          <td
+                            className={`num${
+                              (lineResult?.total ?? 0) < 0 ? " minus" : ""
+                            }`}
+                          >
+                            {lineResult?.totalText ?? ""}
+                          </td>
                         </>
                       ) : (
                         <td className="empty" colSpan={5} />
