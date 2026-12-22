@@ -340,7 +340,7 @@ export function saveProjectSubjects(
       displayOrder: 0,
     };
   });
-  // 明細が残っていて消せない科目は末尾へ回す
+  // 明細が残っていて消せない科目も保存対象に残す
   blocked.forEach((subject) => {
     saved.push({
       number: subject.id,
@@ -378,6 +378,9 @@ export function saveProjectSubjects(
       idErrors: finalIdErrors,
     };
   }
+
+  // 明細が残っていて消せない科目も含め、科目IDの小さい順に並べる
+  saved.sort((left, right) => left.number - right.number);
 
   const numberMapping = new Map(
     rows.flatMap((row) =>

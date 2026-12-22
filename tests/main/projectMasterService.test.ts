@@ -203,16 +203,74 @@ describe("工事別の基準マスター", () => {
     ).toBe(false);
   });
 
-  it("既存の科目IDは並べ替えても変わらない", () => {
+  it("工事の科目は保存後に科目IDの小さい順になる", () => {
     const project = createProject(db, "テスト工事");
     const drafts = subjectDrafts(db, project.id);
-    const first = drafts[0];
     const reversed = [...drafts].reverse();
     saveProjectSubjects(db, project.id, reversed);
     const saved = listProjectSubjects(db, project.id);
-    expect(saved.at(-1)?.id).toBe(first?.id);
-    expect(saved.at(-1)?.name).toBe(first?.name);
-    expect(saved.find((s) => s.id === first?.id)?.name).toBe(first?.name);
+    expect(saved.map((subject) => subject.id)).toEqual(
+      saved.map((subject) => subject.id).sort((left, right) => left - right),
+    );
+    expect(saved.map((subject) => subject.displayOrder)).toEqual(
+      saved.map((_, index) => index),
+    );
+  });
+
+  it("先頭への追加・大きな科目IDへの変更・削除保護後も科目ID順に保存する", () => {
+    const project = createProject(db, "科目ID順保存工事");
+    const initial = subjectDrafts(db, project.id);
+    const blocked = initial[1];
+    const changed = initial[initial.length - 1];
+    const largeNumber =
+      Math.max(...initial.map((subject) => subject.id as number)) + 1000;
+    db.insert(schema.mDetails)
+      .values({
+        projectId: project.id,
+        scope: "project",
+        subjectId: blocked.id as number,
+        name: "削除を保護する明細",
+      })
+      .run();
+
+    const result = saveProjectSubjects(db, project.id, [
+      {
+        id: null,
+        name: "先頭に挿入した新規科目",
+        skipPart2: 0,
+        aggregateOrder: 1,
+        detailFirst: 0,
+        note: "",
+        spare1: "",
+        spare2: "",
+      },
+      ...initial
+        .filter((subject) => subject.id !== blocked.id)
+        .map((subject) =>
+          subject.id === changed.id
+            ? { ...subject, newId: largeNumber }
+            : subject,
+        ),
+    ]);
+
+    expect(result.idErrors).toBeUndefined();
+    expect(result.blockedDeletes).toContain(blocked.name);
+    const saved = listProjectSubjects(db, project.id);
+    expect(saved.map((subject) => subject.id)).toEqual(
+      saved.map((subject) => subject.id).sort((left, right) => left - right),
+    );
+    expect(saved.map((subject) => subject.displayOrder)).toEqual(
+      saved.map((_, index) => index),
+    );
+    expect(
+      saved.find((subject) => subject.name === blocked.name)?.id,
+    ).toBe(blocked.id);
+    expect(
+      saved.find((subject) => subject.name === changed.name)?.id,
+    ).toBe(largeNumber);
+    expect(
+      saved.some((subject) => subject.name === "先頭に挿入した新規科目"),
+    ).toBe(true);
   });
 
   it("工事側が空の種類は基本マスターを使う", () => {
