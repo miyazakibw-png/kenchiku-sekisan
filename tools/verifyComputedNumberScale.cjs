@@ -30,6 +30,27 @@ async function buildInputFontScaleHook() {
   return outputFiles[0].text;
 }
 
+async function buildPickListSizeBundle() {
+  const { outputFiles } = await esbuild.build({
+    entryPoints: [
+      path.join(
+        repoRoot,
+        "src",
+        "renderer",
+        "src",
+        "components",
+        "pickListSize.ts",
+      ),
+    ],
+    bundle: true,
+    format: "iife",
+    globalName: "PickListSize",
+    platform: "browser",
+    write: false,
+  });
+  return outputFiles[0].text;
+}
+
 function getRendererCssFiles() {
   const cssFiles = fs
     .readdirSync(rendererAssets)
@@ -91,6 +112,13 @@ async function measure(window, scale) {
       const height = (id) => {
         const element = document.getElementById(id);
         if (!element) throw new Error("Missing fixture element: " + id);
+        if (
+          element instanceof HTMLInputElement ||
+          element instanceof HTMLTextAreaElement ||
+          element instanceof HTMLSelectElement
+        ) {
+          return element.offsetHeight;
+        }
         return element.getBoundingClientRect().height;
       };
       const fixtureHeights = Object.fromEntries(
@@ -367,11 +395,417 @@ async function runInputHeightPerformanceCheck(window) {
   `);
 }
 
+async function runPopupDisplayZoomCheck(window) {
+  const pickListBundle = await buildPickListSizeBundle();
+  await window.webContents.executeJavaScript(`
+    ${pickListBundle}
+    window.__calculatePickListBox =
+      PickListSize.calculatePickListBox;
+    true;
+  `);
+
+  const setDisplayZoom = async (factor) => {
+    window.webContents.setZoomFactor(factor);
+    await window.webContents.executeJavaScript(`
+      (async () => {
+        const nextFrame = () =>
+          new Promise((resolve) => requestAnimationFrame(resolve));
+        await nextFrame();
+        await nextFrame();
+        const root = document.documentElement;
+        root.style.setProperty(
+          "--display-zoom-inverse",
+          String(1 / ${factor}),
+        );
+        root.style.setProperty(
+          "--display-zoom-viewport-width",
+          \`\${root.clientWidth * ${factor}}px\`,
+        );
+        root.style.setProperty(
+          "--display-zoom-viewport-height",
+          \`\${root.clientHeight * ${factor}}px\`,
+        );
+        if (${factor} === 1) {
+          root.style.removeProperty("--display-zoom-factor");
+          root.removeAttribute("data-display-zoom-active");
+        } else {
+          root.style.setProperty("--display-zoom-factor", String(${factor}));
+          root.setAttribute("data-display-zoom-active", "true");
+        }
+        await nextFrame();
+        await nextFrame();
+        return true;
+      })()
+    `);
+  };
+  const measurePopupDisplay = (factor) =>
+    window.webContents.executeJavaScript(`
+      (() => {
+        const surfaceIds = [
+          "popup-ask-backdrop",
+          "popup-ask-box",
+          "popup-modal-backdrop",
+          "popup-modal",
+          "popup-other-backdrop",
+          "popup-other-box",
+          "popup-drawing-backdrop",
+          "popup-drawing-picker",
+          "popup-sheet-copy-backdrop",
+          "popup-sheet-copy-box",
+          "popup-paste-backdrop",
+          "popup-paste-preview",
+          "popup-shape-overlay",
+          "popup-shape-prompt",
+          "popup-fittings",
+          "popup-check-window",
+          "popup-mini-drawing",
+          "popup-room-trace",
+          "popup-call-window",
+          "popup-native-select",
+          "popup-create-window",
+          "popup-transfer-window",
+          "popup-furniture-settings",
+          "popup-aggregate-window",
+          "popup-pit-beam",
+          "popup-pick-list",
+        ];
+        const anchor = document.getElementById("popup-anchor");
+        const anchorRect = anchor.getBoundingClientRect();
+        const box = window.__calculatePickListBox({
+          rect: anchorRect,
+          zoomFactor: ${factor},
+          viewportWidth: document.documentElement.clientWidth * ${factor},
+          viewportHeight: document.documentElement.clientHeight * ${factor},
+          desiredWidth: Math.max(anchorRect.width, 220),
+          popupHeightScale: 1,
+          popupColumns: false,
+          popupBesideInput: false,
+          nextColumnWidth: 0,
+        });
+        const list = document.getElementById("popup-pick-list");
+        Object.assign(list.style, {
+          left: box.left + "px",
+          top: box.top + "px",
+          width: box.width + "px",
+          maxHeight: box.height + "px",
+        });
+        const properties = [
+          "position",
+          "left",
+          "top",
+          "right",
+          "bottom",
+          "width",
+          "height",
+          "min-width",
+          "min-height",
+          "max-width",
+          "max-height",
+          "overflow",
+          "overflow-x",
+          "overflow-y",
+          "font-size",
+          "line-height",
+          "zoom",
+          "transform",
+          "display",
+        ];
+        const surfaces = Object.fromEntries(
+          surfaceIds.map((id) => {
+            const element = document.getElementById(id);
+            if (!element) throw new Error("Missing popup fixture: " + id);
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return [
+              id,
+              {
+                rect: {
+                  left: rect.left * ${factor},
+                  top: rect.top * ${factor},
+                  width: rect.width * ${factor},
+                  height: rect.height * ${factor},
+                },
+                style: Object.fromEntries(
+                  properties.map((property) => [
+                    property,
+                    style.getPropertyValue(property),
+                  ]),
+                ),
+              },
+            ];
+          }),
+        );
+        const viewport = {
+          width: document.documentElement.clientWidth * ${factor},
+          height: document.documentElement.clientHeight * ${factor},
+        };
+        const tracePoint = (id, x, y) => {
+          const svg = document.getElementById(id);
+          const matrix = svg.getScreenCTM();
+          const expected = new DOMPoint(x, y);
+          const screen = expected.matrixTransform(matrix);
+          const mapped = screen.matrixTransform(matrix.inverse());
+          return {
+            expected: { x: expected.x, y: expected.y },
+            mapped: { x: mapped.x, y: mapped.y },
+            screen: { x: screen.x * ${factor}, y: screen.y * ${factor} },
+          };
+        };
+        const listRect = document.getElementById(
+          "popup-pick-list",
+        ).getBoundingClientRect();
+        const pitParentRect = document
+          .getElementById("popup-pit-parent")
+          .getBoundingClientRect();
+        return {
+          factor: ${factor},
+          viewport,
+          viewportVariables: {
+            width: document.documentElement.style.getPropertyValue(
+              "--display-zoom-viewport-width",
+            ),
+            height: document.documentElement.style.getPropertyValue(
+              "--display-zoom-viewport-height",
+            ),
+          },
+          surfaces,
+          pitParent: {
+            left: pitParentRect.left * ${factor},
+            top: pitParentRect.top * ${factor},
+            width: pitParentRect.width * ${factor},
+            height: pitParentRect.height * ${factor},
+          },
+          pickListAnchorDelta:
+            listRect.top * ${factor} -
+            anchorRect.bottom * ${factor},
+          pickListAnchorLeftDelta:
+            listRect.left * ${factor} -
+            anchorRect.left * ${factor},
+          tracePointer: tracePoint("popup-trace-svg", 200, 150),
+          miniDrawingPointer: tracePoint("popup-mini-svg", 50, 50),
+        };
+      })()
+    `);
+
+  window.webContents.setZoomFactor(1);
+  await window.webContents.executeJavaScript(`
+    (async () => {
+      const root = document.documentElement;
+      root.removeAttribute("data-display-zoom-active");
+      root.style.removeProperty("--display-zoom-inverse");
+      root.style.removeProperty("--display-zoom-factor");
+      root.style.removeProperty("--display-zoom-viewport-width");
+      root.style.removeProperty("--display-zoom-viewport-height");
+      window.__applyInputFontScale(1);
+      await new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(resolve),
+        ),
+      );
+      return true;
+    })()
+  `);
+  const noZoom = await measurePopupDisplay(1);
+  await setDisplayZoom(1);
+  const before = await measurePopupDisplay(1);
+  const zoom75 = await setDisplayZoom(0.75).then(() =>
+    measurePopupDisplay(0.75),
+  );
+  const zoom125 = await setDisplayZoom(1.25).then(() =>
+    measurePopupDisplay(1.25),
+  );
+  await setDisplayZoom(0.75);
+  const popupInputScaleOne = await window.webContents.executeJavaScript(`
+    (async () => {
+      window.__applyInputFontScale(1);
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const input = document.getElementById("popup-calc-input");
+      const row = document.getElementById("popup-calc-row");
+      return {
+        inputHeight:
+          input.getBoundingClientRect().height * 0.75,
+        rowHeight: row.getBoundingClientRect().height * 0.75,
+        fontSize: Number.parseFloat(getComputedStyle(input).fontSize),
+      };
+    })()
+  `);
+  const popupInputScale130 = await window.webContents.executeJavaScript(`
+    (async () => {
+      window.__applyInputFontScale(1.3);
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const input = document.getElementById("popup-calc-input");
+      const row = document.getElementById("popup-calc-row");
+      return {
+        inputHeight:
+          input.getBoundingClientRect().height * 0.75,
+        rowHeight: row.getBoundingClientRect().height * 0.75,
+        fontSize: Number.parseFloat(getComputedStyle(input).fontSize),
+      };
+    })()
+  `);
+
+  for (const [id, surface] of Object.entries(noZoom.surfaces)) {
+    assert.deepEqual(
+      before.surfaces[id].style,
+      surface.style,
+      `${id} computed styles changed at 100%`,
+    );
+    for (const dimension of ["left", "top", "width", "height"]) {
+      assert.ok(
+        Math.abs(
+          before.surfaces[id].rect[dimension] - surface.rect[dimension],
+        ) <= 0.5,
+        `${id} ${dimension} changed at 100%`,
+      );
+    }
+  }
+  const anchoredSpecs = {
+    "popup-fittings": { right: 24, top: 72 },
+    "popup-check-window": { right: 24, bottom: 24 },
+    "popup-room-trace": { left: 24, top: 24 },
+    "popup-call-window": { right: 24, top: 90 },
+    "popup-create-window": { left: 24, top: 90 },
+    "popup-transfer-window": { right: 24, top: 90 },
+    "popup-furniture-settings": { right: 24, top: 90 },
+    "popup-aggregate-window": { right: 12, top: 90 },
+  };
+  const centeredIds = [
+    "popup-ask-box",
+    "popup-modal",
+    "popup-other-box",
+    "popup-drawing-picker",
+    "popup-sheet-copy-box",
+    "popup-paste-preview",
+  ];
+  for (const measurement of [before, zoom75, zoom125]) {
+    assert.ok(
+      Math.abs(measurement.pickListAnchorDelta) <= 1 &&
+        Math.abs(measurement.pickListAnchorLeftDelta) <= 1,
+      `PickInput list missed its anchor at ${measurement.factor}`,
+    );
+    for (const [id, surface] of Object.entries(measurement.surfaces)) {
+      assert.ok(
+        surface.rect.left >= -1 &&
+          surface.rect.top >= -1 &&
+          surface.rect.left + surface.rect.width <=
+            measurement.viewport.width + 1 &&
+          surface.rect.top + surface.rect.height <=
+            measurement.viewport.height + 1,
+        `${id} exceeded the ${measurement.factor} viewport: ${JSON.stringify({
+          rect: surface.rect,
+          viewport: measurement.viewport,
+        })}`,
+      );
+    }
+  }
+  for (const measurement of [zoom75, zoom125]) {
+    const factor = measurement.factor;
+    for (const [id, surface] of Object.entries(measurement.surfaces)) {
+      const baseline = before.surfaces[id].rect;
+      for (const dimension of ["width", "height"]) {
+        assert.ok(
+          Math.abs(surface.rect[dimension] - baseline[dimension]) <= 1,
+          `${id} ${dimension} changed from ${baseline[dimension]} to ${surface.rect[dimension]} at ${factor}`,
+        );
+      }
+    }
+    for (const id of centeredIds) {
+      const rect = measurement.surfaces[id].rect;
+      assert.ok(
+        Math.abs(rect.left + rect.width / 2 - measurement.viewport.width / 2) <=
+          1 &&
+          Math.abs(
+            rect.top + rect.height / 2 - measurement.viewport.height / 2,
+          ) <= 1,
+        `${id} lost its centered position at ${factor}`,
+      );
+    }
+    for (const [id, anchor] of Object.entries(anchoredSpecs)) {
+      const rect = measurement.surfaces[id].rect;
+      const expectedLeft =
+        anchor.left === undefined
+          ? measurement.viewport.width - anchor.right * factor - rect.width
+          : anchor.left * factor;
+      const expectedTop =
+        anchor.top === undefined
+          ? measurement.viewport.height - anchor.bottom * factor - rect.height
+          : anchor.top * factor;
+      assert.ok(
+        Math.abs(rect.left - expectedLeft) <= 1 &&
+          Math.abs(rect.top - expectedTop) <= 1,
+        `${id} lost its screen anchor at ${factor}`,
+      );
+    }
+    const pitRect = measurement.surfaces["popup-pit-beam"].rect;
+    assert.ok(
+      Math.abs(
+        pitRect.left -
+          (measurement.pitParent.left +
+            measurement.pitParent.width -
+            10 * factor -
+            pitRect.width),
+      ) <= 1 &&
+        Math.abs(pitRect.top - (measurement.pitParent.top + 30 * factor)) <= 1,
+      `Pit popup lost its drawing anchor at ${factor}`,
+    );
+    const shapePrompt = measurement.surfaces["popup-shape-prompt"].rect;
+    assert.ok(
+      Math.abs(
+        shapePrompt.left +
+          shapePrompt.width / 2 -
+          measurement.viewport.width / 2,
+      ) <= 1 && Math.abs(shapePrompt.top - 120 * factor) <= 1,
+      `Shape prompt lost its screen anchor at ${factor}`,
+    );
+  }
+  for (const measurement of [before, zoom75, zoom125]) {
+    for (const pointer of [
+      measurement.tracePointer,
+      measurement.miniDrawingPointer,
+    ]) {
+      assert.ok(
+        Math.abs(pointer.mapped.x - pointer.expected.x) < 0.01 &&
+          Math.abs(pointer.mapped.y - pointer.expected.y) < 0.01,
+        `SVG pointer coordinates changed at ${measurement.factor}`,
+      );
+    }
+  }
+  for (const dimension of ["inputHeight", "rowHeight"]) {
+    assert.ok(
+      Math.abs(popupInputScale130[dimension] - popupInputScaleOne[dimension]) <=
+        0.5,
+      `Popup ${dimension} changed with input font scale`,
+    );
+  }
+  assert.ok(
+    Math.abs(popupInputScale130.fontSize - 15.6) <= 0.05,
+    "Popup input text did not scale to 15.6px",
+  );
+  await setDisplayZoom(1);
+  await window.webContents.executeJavaScript(
+    "window.__applyInputFontScale(1); true;",
+  );
+  return {
+    noZoom,
+    before,
+    zoom75,
+    zoom125,
+    popupInputScaleOne,
+    popupInputScale130,
+  };
+}
+
 app.whenReady().then(async () => {
   let window;
   try {
     window = new BrowserWindow({
       show: false,
+      width: 1280,
+      height: 900,
       webPreferences: { backgroundThrottling: false, sandbox: false },
     });
     await window.loadFile(fixturePath);
@@ -427,6 +861,18 @@ app.whenReady().then(async () => {
       };
       true;
     `);
+
+    if (process.argv.includes("--popup-only")) {
+      const popupDisplayZoom = await runPopupDisplayZoomCheck(window);
+      console.log(
+        JSON.stringify(
+          { popupDisplayZoom, css: getRendererCssFiles() },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
 
     const normal = await measure(window, 1);
     const scaled130 = await measure(window, 1.3);
@@ -645,6 +1091,7 @@ app.whenReady().then(async () => {
         assert.equal(variant.fontSize, baseline.fontSize);
       }
     }
+    const popupDisplayZoom = await runPopupDisplayZoomCheck(window);
     const performanceCheck = await runInputHeightPerformanceCheck(window);
     assert.equal(performanceCheck.scaleOneObserverCount, 0);
     assert.equal(performanceCheck.scaleOnePreservedCount, 0);
@@ -696,6 +1143,7 @@ app.whenReady().then(async () => {
             scale1_3: print130,
             scale1_5: print150,
           },
+          popupDisplayZoom,
           performanceCheck,
           css: getRendererCssFiles(),
         },

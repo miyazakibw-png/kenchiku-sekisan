@@ -25,7 +25,10 @@ import RoomCalcSheet, {
 import CalcPrintSheet from "../print/CalcPrintSheet";
 import "./RoomSheetPage.css";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
-import { useZoomScreen } from "../../hooks/useDisplayZoom";
+import {
+  getDisplayZoomFactor,
+  useZoomScreen,
+} from "../../hooks/useDisplayZoom";
 
 interface Props {
   project: ProjectSummary;
@@ -75,6 +78,7 @@ export default function GeneralSheetPage({
     y: number;
   } | null>(null);
   const fittingsDragRef = useRef<{
+    zoomFactor: number;
     fromX: number;
     fromY: number;
     baseX: number;
@@ -366,20 +370,55 @@ export default function GeneralSheetPage({
               const section = event.currentTarget.parentElement;
               if (section === null) return;
               const rect = section.getBoundingClientRect();
+              const zoomFactor = getDisplayZoomFactor();
               fittingsDragRef.current = {
-                fromX: event.clientX,
-                fromY: event.clientY,
-                baseX: rect.left,
-                baseY: rect.top,
+                zoomFactor,
+                fromX:
+                  zoomFactor === 1 ? event.clientX : event.clientX * zoomFactor,
+                fromY:
+                  zoomFactor === 1 ? event.clientY : event.clientY * zoomFactor,
+                baseX: zoomFactor === 1 ? rect.left : rect.left * zoomFactor,
+                baseY: zoomFactor === 1 ? rect.top : rect.top * zoomFactor,
               };
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
             onPointerMove={(event) => {
               const drag = fittingsDragRef.current;
               if (drag === null) return;
+              if (drag.zoomFactor === 1) {
+                setFittingsPos({
+                  x: Math.max(0, drag.baseX + event.clientX - drag.fromX),
+                  y: Math.max(0, drag.baseY + event.clientY - drag.fromY),
+                });
+                return;
+              }
+              const rect =
+                event.currentTarget.parentElement?.getBoundingClientRect();
+              const maxX = Math.max(
+                0,
+                document.documentElement.clientWidth * drag.zoomFactor -
+                  (rect?.width ?? 0) * drag.zoomFactor,
+              );
+              const maxY = Math.max(
+                0,
+                document.documentElement.clientHeight * drag.zoomFactor -
+                  (rect?.height ?? 0) * drag.zoomFactor,
+              );
               setFittingsPos({
-                x: Math.max(0, drag.baseX + event.clientX - drag.fromX),
-                y: Math.max(0, drag.baseY + event.clientY - drag.fromY),
+                x: Math.max(
+                  0,
+                  Math.min(
+                    maxX,
+                    drag.baseX + event.clientX * drag.zoomFactor - drag.fromX,
+                  ),
+                ),
+                y: Math.max(
+                  0,
+                  Math.min(
+                    maxY,
+                    drag.baseY + event.clientY * drag.zoomFactor - drag.fromY,
+                  ),
+                ),
               });
             }}
             onPointerUp={() => {

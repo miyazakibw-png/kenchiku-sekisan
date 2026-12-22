@@ -90,6 +90,7 @@ import { getCalcClip, setCalcClip } from "./calcClipboardStore";
 import { focusCell } from "../grid/focusCell";
 import { writeClipboard } from "../grid/writeClipboard";
 import { useColumnWidths } from "../../hooks/useColumnWidths";
+import { getDisplayZoomFactor } from "../../hooks/useDisplayZoom";
 import PickInput, { type PickEntry } from "../../components/PickInput";
 import { DETAIL_PICK_COLUMNS } from "./detailPickColumns";
 import type { CalcFocus } from "@shared/calcWindow";
@@ -3498,14 +3499,46 @@ export default function RoomCalcSheet({
               if (e.target !== e.currentTarget) return;
               const box = e.currentTarget.parentElement;
               if (!box) return;
+              const zoomFactor = getDisplayZoomFactor();
               const rect = box.getBoundingClientRect();
-              const offsetX = e.clientX - rect.left;
-              const offsetY = e.clientY - rect.top;
-              const move = (event: MouseEvent): void =>
+              const offsetX =
+                zoomFactor === 1
+                  ? e.clientX - rect.left
+                  : e.clientX * zoomFactor - rect.left * zoomFactor;
+              const offsetY =
+                zoomFactor === 1
+                  ? e.clientY - rect.top
+                  : e.clientY * zoomFactor - rect.top * zoomFactor;
+              const move = (event: MouseEvent): void => {
+                if (zoomFactor === 1) {
+                  setCallPos({
+                    x: event.clientX - offsetX,
+                    y: event.clientY - offsetY,
+                  });
+                  return;
+                }
+                const currentRect = box.getBoundingClientRect();
+                const maxX = Math.max(
+                  0,
+                  document.documentElement.clientWidth * zoomFactor -
+                    currentRect.width * zoomFactor,
+                );
+                const maxY = Math.max(
+                  0,
+                  document.documentElement.clientHeight * zoomFactor -
+                    currentRect.height * zoomFactor,
+                );
                 setCallPos({
-                  x: event.clientX - offsetX,
-                  y: event.clientY - offsetY,
+                  x: Math.max(
+                    0,
+                    Math.min(maxX, event.clientX * zoomFactor - offsetX),
+                  ),
+                  y: Math.max(
+                    0,
+                    Math.min(maxY, event.clientY * zoomFactor - offsetY),
+                  ),
                 });
+              };
               const up = (): void => {
                 window.removeEventListener("mousemove", move);
                 window.removeEventListener("mouseup", up);

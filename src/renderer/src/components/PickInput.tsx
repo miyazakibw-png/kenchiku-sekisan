@@ -5,7 +5,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { writeClipboard } from "../features/grid/writeClipboard";
-import { pickListHeight } from "./pickListSize";
+import { getDisplayZoomFactor } from "../hooks/useDisplayZoom";
+import { calculatePickListBox } from "./pickListSize";
 import "./PickInput.css";
 
 export interface PickCell {
@@ -101,63 +102,50 @@ export function PickInput({
 
   const openList = (): void => {
     if (!entries || !ref.current) return;
+    const zoomFactor = getDisplayZoomFactor();
+    const viewportWidth =
+      zoomFactor === 1
+        ? window.innerWidth
+        : document.documentElement.clientWidth * zoomFactor;
+    const viewportHeight =
+      zoomFactor === 1
+        ? window.innerHeight
+        : document.documentElement.clientHeight * zoomFactor;
     const rect = ref.current.getBoundingClientRect();
-    const width = popupColumns
+    const desiredWidth = popupColumns
       ? Math.max(
           rect.width,
           popupColumns.reduce((sum, column) => sum + column.width, 0) + 6,
         )
       : Math.max(rect.width, 220);
-    if (popupSide === "right") {
-      // 欄の右側に出す（下の行をふさがない）。すぐ右の1列分はあけるので、
-      // 一覧の上に乗らずに右のマスへマウスを動かせる。右に入らなければ左側へ
-      const height = pickListHeight(popupHeightScale, window.innerHeight - 16);
-      let left: number | null = null;
-      if (popupAnchorCol !== undefined) {
-        const anchorInput = ref.current
-          .closest("tr")
-          ?.querySelector<HTMLInputElement>(
-            `input[data-col="${popupAnchorCol}"]`,
-          );
-        const anchorCell = anchorInput?.closest("td");
-        if (anchorCell instanceof HTMLElement) {
-          const anchoredLeft = anchorCell.getBoundingClientRect().right + 4;
-          if (anchoredLeft + width <= window.innerWidth - 4) {
-            left = anchoredLeft;
-          }
-        }
+    let popupAnchorRight: number | undefined;
+    if (popupSide === "right" && popupAnchorCol !== undefined) {
+      const anchorInput = ref.current
+        .closest("tr")
+        ?.querySelector<HTMLInputElement>(
+          `input[data-col="${popupAnchorCol}"]`,
+        );
+      const anchorCell = anchorInput?.closest("td");
+      if (anchorCell instanceof HTMLElement) {
+        popupAnchorRight = anchorCell.getBoundingClientRect().right;
       }
-      if (left === null) {
-        const cell = ref.current.closest("td");
-        const next = cell?.nextElementSibling;
-        const skip = next instanceof HTMLElement ? next.offsetWidth : 0;
-        left =
-          rect.right + skip + 4 + width <= window.innerWidth - 4
-            ? rect.right + skip + 4
-            : Math.max(4, rect.left - width - 4);
-      }
-      const top = Math.max(
-        4,
-        Math.min(rect.top, window.innerHeight - height - 4),
-      );
-      setBox({ left, top, width, height });
-      return;
     }
-    // 画面の下に入りきらないときは欄の上に出す（一覧の中はスクロールできる）
-    const below = window.innerHeight - rect.bottom - 8;
-    const above = rect.top - 8;
-    const up = below < 160 && above > below;
-    const height = pickListHeight(popupHeightScale, up ? above : below);
-    setBox({
-      left: popupBesideInput
-        ? Math.max(4, Math.min(rect.right + 2, window.innerWidth - width - 4))
-        : popupColumns
-          ? Math.min(rect.left, window.innerWidth - width - 4)
-          : Math.min(rect.left, window.innerWidth - 240),
-      top: up ? rect.top - height : rect.bottom,
-      width,
-      height,
+    const cell = ref.current.closest("td");
+    const next = cell?.nextElementSibling;
+    const box = calculatePickListBox({
+      rect,
+      zoomFactor,
+      viewportWidth,
+      viewportHeight,
+      desiredWidth,
+      popupHeightScale,
+      popupColumns: popupColumns !== undefined,
+      popupBesideInput,
+      nextColumnWidth: next instanceof HTMLElement ? next.offsetWidth : 0,
+      ...(popupSide === "right" ? { popupSide } : {}),
+      ...(popupAnchorRight === undefined ? {} : { popupAnchorRight }),
     });
+    setBox(box);
   };
 
   const typed = editing ?? "";

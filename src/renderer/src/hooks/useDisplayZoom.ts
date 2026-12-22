@@ -30,6 +30,25 @@ export const ZOOM_STEPS = Array.from(
   (_value, index) => ZOOM_MIN + index * 0.05,
 );
 
+export function getDisplayZoomFactor(): number {
+  const inverse = Number.parseFloat(
+    document.documentElement.style.getPropertyValue("--display-zoom-inverse"),
+  );
+  return Number.isFinite(inverse) && inverse > 0 ? 1 / inverse : 1;
+}
+
+function setDisplayZoomViewportSize(factor: number): void {
+  const root = document.documentElement;
+  root.style.setProperty(
+    "--display-zoom-viewport-width",
+    `${root.clientWidth * factor}px`,
+  );
+  root.style.setProperty(
+    "--display-zoom-viewport-height",
+    `${root.clientHeight * factor}px`,
+  );
+}
+
 export function useZoomScreen(key: string, enabled = true): void {
   const registrationRef = useRef<ZoomScreenRegistration | null>(null);
   if (registrationRef.current === null) {
@@ -74,8 +93,27 @@ export function useDisplayZoom(): [number, (factor: number) => void] {
   );
 
   // 起動時・画面切替時・変更時に実際の倍率をかける
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const previousFactor = getDisplayZoomFactor();
+    setDisplayZoomViewportSize(previousFactor);
+    root.style.setProperty("--display-zoom-inverse", String(1 / factor));
+    if (factor === 1) {
+      root.style.removeProperty("--display-zoom-factor");
+      root.removeAttribute("data-display-zoom-active");
+    } else {
+      root.style.setProperty("--display-zoom-factor", String(factor));
+      root.setAttribute("data-display-zoom-active", "true");
+    }
     window.sekisan.setZoomFactor(factor);
+    const updateViewportSize = (): void =>
+      setDisplayZoomViewportSize(getDisplayZoomFactor());
+    const frame = window.requestAnimationFrame(updateViewportSize);
+    window.addEventListener("resize", updateViewportSize);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateViewportSize);
+    };
   }, [factor, screenKey]);
 
   // 別ウィンドウの同じ画面種類で倍率が変わったら反映する

@@ -199,5 +199,149 @@
         </div>
       </div>
     </div>
+    <input
+      id="popup-anchor"
+      style="position: fixed; left: 300px; top: 100px; width: 180px"
+    />
+    <ul id="popup-pick-list" class="pick-list" style="display: block">
+      <li>候補一</li>
+      <li>候補二</li>
+      <li>候補三</li>
+    </ul>
+    <div class="room-sheet-page">
+      <div id="popup-fittings" class="fittings popup">
+        <div class="section-bar">建具表</div>
+        <table class="grid">
+          <tbody>
+            <tr>
+              <td>AW1</td>
+              <td>1.00</td>
+            </tr>
+            <tr>
+              <td>AW2</td>
+              <td>1.20</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="popup-check-window" class="check-window">
+        <table class="grid">
+          <tbody>
+            <tr>
+              <td>確認</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div
+        id="popup-mini-drawing"
+        class="mini-drawing"
+        style="left: 200px; top: 200px"
+      >
+        <div class="mini-drawing-head">図</div>
+        <div id="popup-mini-body" class="mini-drawing-body">
+          <svg
+            id="popup-mini-svg"
+            viewBox="0 0 100 100"
+            width="100%"
+            height="100%"
+          >
+            <rect x="10" y="10" width="80" height="80" />
+          </svg>
+        </div>
+      </div>
+      <div id="popup-shape-overlay" class="shape-prompt-overlay">
+        <div id="popup-shape-prompt" class="shape-prompt">
+          <div class="body"><input value="1.00" /><button>OK</button></div>
+        </div>
+      </div>
+      <div id="popup-room-trace" class="room-trace-panel">
+        <svg id="popup-trace-svg" viewBox="0 0 400 300">
+          <rect x="0" y="0" width="400" height="300" fill="#f8fafc" />
+          <circle cx="200" cy="150" r="8" fill="#dc2626" />
+        </svg>
+      </div>
+    </div>
+    <div id="popup-ask-backdrop" class="ask-backdrop">
+      <div id="popup-ask-box" class="ask-box">確認の小窓</div>
+    </div>
+    <div id="popup-modal-backdrop" class="modal-backdrop">
+      <div id="popup-modal" class="modal">
+        <div class="modal-body">マスターの小窓</div>
+      </div>
+    </div>
+    <div id="popup-other-backdrop" class="other-project-backdrop">
+      <div id="popup-other-box" class="other-project-box">別工事の小窓</div>
+    </div>
+    <div id="popup-drawing-backdrop" class="drawing-source-backdrop">
+      <div id="popup-drawing-picker" class="drawing-source-picker">
+        図面の小窓
+      </div>
+    </div>
+    <div id="popup-sheet-copy-backdrop" class="sheet-copy-backdrop">
+      <div id="popup-sheet-copy-box" class="sheet-copy-box">計算書の小窓</div>
+    </div>
+    <div id="popup-paste-backdrop" class="paste-preview-backdrop">
+      <div id="popup-paste-preview" class="paste-preview">貼り付けの見本</div>
+    </div>
+    <div class="room-calc-sheet">
+      <div id="popup-call-window" class="call-window">
+        <div class="section-bar">計算書の呼び出し</div>
+        <div class="call-scroll">
+          <table class="calc">
+            <tbody>
+              <tr id="popup-calc-row">
+                <td class="num" id="popup-calc-value">12.34</td>
+                <td class="num">
+                  <input id="popup-calc-input" value="12.34" />
+                </td>
+                <td>
+                  <select id="popup-native-select">
+                    <option>候補</option>
+                    <option>別の候補</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div id="popup-create-window" class="call-window create-window">
+        📝 マスター作成
+      </div>
+    </div>
+    <div class="transfer-page">
+      <div id="popup-transfer-window" class="call-window">転記入力表</div>
+    </div>
+    <div class="furniture-page">
+      <div id="popup-furniture-settings" class="furniture-settings">
+        家具設定
+      </div>
+    </div>
+    <div class="aggregate-page">
+      <div id="popup-aggregate-window" class="aggregate-add-detail-window">
+        セットに明細を足す窓
+      </div>
+    </div>
+    <div class="pit-upper">
+      <div
+        id="popup-pit-parent"
+        class="pit-plan"
+        style="
+          position: fixed;
+          inset: auto;
+          left: 100px;
+          top: 100px;
+          right: auto;
+          bottom: auto;
+          width: 400px;
+          height: 300px;
+        "
+      >
+        <div id="popup-pit-beam" class="pit-beam-popup">
+          <div class="pit-sleeve-kinds-popup">スリーブ候補</div>
+        </div>
+      </div>
+    </div>
   </body>
 </html>

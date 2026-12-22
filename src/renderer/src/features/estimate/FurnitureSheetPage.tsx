@@ -58,7 +58,10 @@ import {
 } from "./furnitureCells";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
-import { useZoomScreen } from "../../hooks/useDisplayZoom";
+import {
+  getDisplayZoomFactor,
+  useZoomScreen,
+} from "../../hooks/useDisplayZoom";
 import { ask } from "../common/askDialog";
 import "./RoomCalcSheet.css";
 import "./EstimatePartsPage.css";
@@ -113,14 +116,46 @@ function useDragWindow(): {
     const box = event.currentTarget.parentElement;
     if (!box) return;
     event.preventDefault();
+    const zoomFactor = getDisplayZoomFactor();
     const rect = box.getBoundingClientRect();
-    const offsetX = event.clientX - rect.left;
-    const offsetY = event.clientY - rect.top;
-    const move = (moveEvent: MouseEvent): void =>
+    const offsetX =
+      zoomFactor === 1
+        ? event.clientX - rect.left
+        : event.clientX * zoomFactor - rect.left * zoomFactor;
+    const offsetY =
+      zoomFactor === 1
+        ? event.clientY - rect.top
+        : event.clientY * zoomFactor - rect.top * zoomFactor;
+    const move = (moveEvent: MouseEvent): void => {
+      if (zoomFactor === 1) {
+        setPosition({
+          x: Math.max(0, moveEvent.clientX - offsetX),
+          y: Math.max(0, moveEvent.clientY - offsetY),
+        });
+        return;
+      }
+      const currentRect = box.getBoundingClientRect();
+      const maxX = Math.max(
+        0,
+        document.documentElement.clientWidth * zoomFactor -
+          currentRect.width * zoomFactor,
+      );
+      const maxY = Math.max(
+        0,
+        document.documentElement.clientHeight * zoomFactor -
+          currentRect.height * zoomFactor,
+      );
       setPosition({
-        x: Math.max(0, moveEvent.clientX - offsetX),
-        y: Math.max(0, moveEvent.clientY - offsetY),
+        x: Math.max(
+          0,
+          Math.min(maxX, moveEvent.clientX * zoomFactor - offsetX),
+        ),
+        y: Math.max(
+          0,
+          Math.min(maxY, moveEvent.clientY * zoomFactor - offsetY),
+        ),
       });
+    };
     const up = (): void => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);

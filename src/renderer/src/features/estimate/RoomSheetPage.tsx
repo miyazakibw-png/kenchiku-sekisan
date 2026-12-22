@@ -122,7 +122,10 @@ import RoomCalcSheet, {
   type CalcFocus,
 } from "./RoomCalcSheet";
 import { UpperSplitter, useUpperSplitter } from "./upperSplitter";
-import { useZoomScreen } from "../../hooks/useDisplayZoom";
+import {
+  getDisplayZoomFactor,
+  useZoomScreen,
+} from "../../hooks/useDisplayZoom";
 import PickInput from "../../components/PickInput";
 import { FITTING_PICK_COLUMNS, fittingPickEntries } from "./fittingPickColumns";
 import { computeFitting } from "../../../../core/fittings/fitting";
@@ -728,6 +731,7 @@ export default function RoomSheetPage({
     y: number;
   } | null>(null);
   const fittingsDragRef = useRef<{
+    zoomFactor: number;
     fromX: number;
     fromY: number;
     baseX: number;
@@ -814,11 +818,13 @@ export default function RoomSheetPage({
   const [showTrace, setShowTrace] = useState(false);
   /** 図を右下に浮かせる小窓（計算書に数字を入れながら図を見るためのもの） */
   const [showMini, setShowMini] = useState(false);
-  const [miniPos, setMiniPos] = useState(() => ({
-    x: Math.max(8, window.innerWidth - 560),
-    y: Math.max(8, window.innerHeight - 420),
-  }));
-  const miniDragRef = useRef<{ dx: number; dy: number } | null>(null);
+  const [miniPos, setMiniPos] = useState({ x: 0, y: 0 });
+  const miniPosInitialized = useRef(false);
+  const miniDragRef = useRef<{
+    dx: number;
+    dy: number;
+    zoomFactor: number;
+  } | null>(null);
   /** 小窓の拡大率と見えている場所（＋で図だけ大きくし、数字の大きさは変えない） */
   const [miniZoom, setMiniZoom] = useState(1);
   const [miniPan, setMiniPan] = useState<{ x: number; y: number } | null>(null);
@@ -826,6 +832,7 @@ export default function RoomSheetPage({
     clientX: number;
     clientY: number;
     from: { x: number; y: number };
+    zoomFactor: number;
   } | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const promptInputRef = useRef<HTMLInputElement | null>(null);
@@ -3936,7 +3943,40 @@ export default function RoomSheetPage({
             type="button"
             className={showMini ? "on" : ""}
             title="図を小さな窓で右下に浮かせます（計算書に数字を入れながら図が見られます。上の帯をつかんで動かせ、角で大きさも変えられます）"
-            onClick={() => setShowMini(!showMini)}
+            onClick={() => {
+              if (!showMini && !miniPosInitialized.current) {
+                const factor = getDisplayZoomFactor();
+                if (factor === 1) {
+                  setMiniPos({
+                    x: Math.max(8, window.innerWidth - 560),
+                    y: Math.max(8, window.innerHeight - 420),
+                  });
+                } else {
+                  const viewportWidth =
+                    document.documentElement.clientWidth * factor;
+                  const viewportHeight =
+                    document.documentElement.clientHeight * factor;
+                  setMiniPos({
+                    x: Math.min(
+                      Math.max(
+                        8 * factor,
+                        (document.documentElement.clientWidth - 560) * factor,
+                      ),
+                      Math.max(0, viewportWidth - 540),
+                    ),
+                    y: Math.min(
+                      Math.max(
+                        8 * factor,
+                        (document.documentElement.clientHeight - 420) * factor,
+                      ),
+                      Math.max(0, viewportHeight - 400),
+                    ),
+                  });
+                }
+                miniPosInitialized.current = true;
+              }
+              setShowMini(!showMini);
+            }}
           >
             🗔 図の小窓
           </button>
@@ -6107,20 +6147,55 @@ export default function RoomSheetPage({
               const section = event.currentTarget.parentElement;
               if (section === null) return;
               const rect = section.getBoundingClientRect();
+              const zoomFactor = getDisplayZoomFactor();
               fittingsDragRef.current = {
-                fromX: event.clientX,
-                fromY: event.clientY,
-                baseX: rect.left,
-                baseY: rect.top,
+                zoomFactor,
+                fromX:
+                  zoomFactor === 1 ? event.clientX : event.clientX * zoomFactor,
+                fromY:
+                  zoomFactor === 1 ? event.clientY : event.clientY * zoomFactor,
+                baseX: zoomFactor === 1 ? rect.left : rect.left * zoomFactor,
+                baseY: zoomFactor === 1 ? rect.top : rect.top * zoomFactor,
               };
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
             onPointerMove={(event) => {
               const drag = fittingsDragRef.current;
               if (drag === null) return;
+              if (drag.zoomFactor === 1) {
+                setFittingsPos({
+                  x: Math.max(0, drag.baseX + event.clientX - drag.fromX),
+                  y: Math.max(0, drag.baseY + event.clientY - drag.fromY),
+                });
+                return;
+              }
+              const rect =
+                event.currentTarget.parentElement?.getBoundingClientRect();
+              const maxX = Math.max(
+                0,
+                document.documentElement.clientWidth * drag.zoomFactor -
+                  (rect?.width ?? 0) * drag.zoomFactor,
+              );
+              const maxY = Math.max(
+                0,
+                document.documentElement.clientHeight * drag.zoomFactor -
+                  (rect?.height ?? 0) * drag.zoomFactor,
+              );
               setFittingsPos({
-                x: Math.max(0, drag.baseX + event.clientX - drag.fromX),
-                y: Math.max(0, drag.baseY + event.clientY - drag.fromY),
+                x: Math.max(
+                  0,
+                  Math.min(
+                    maxX,
+                    drag.baseX + event.clientX * drag.zoomFactor - drag.fromX,
+                  ),
+                ),
+                y: Math.max(
+                  0,
+                  Math.min(
+                    maxY,
+                    drag.baseY + event.clientY * drag.zoomFactor - drag.fromY,
+                  ),
+                ),
               });
             }}
             onPointerUp={() => {
@@ -6482,18 +6557,51 @@ export default function RoomSheetPage({
             className="mini-drawing-head"
             onPointerDown={(event) => {
               if ((event.target as HTMLElement).closest("button")) return;
+              const zoomFactor = getDisplayZoomFactor();
               miniDragRef.current = {
-                dx: event.clientX - miniPos.x,
-                dy: event.clientY - miniPos.y,
+                dx:
+                  zoomFactor === 1
+                    ? event.clientX - miniPos.x
+                    : event.clientX * zoomFactor - miniPos.x,
+                dy:
+                  zoomFactor === 1
+                    ? event.clientY - miniPos.y
+                    : event.clientY * zoomFactor - miniPos.y,
+                zoomFactor,
               };
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
             onPointerMove={(event) => {
               const start = miniDragRef.current;
               if (start === null) return;
+              if (start.zoomFactor === 1) {
+                setMiniPos({
+                  x: Math.max(0, event.clientX - start.dx),
+                  y: Math.max(0, event.clientY - start.dy),
+                });
+                return;
+              }
+              const rect =
+                event.currentTarget.parentElement?.getBoundingClientRect();
+              const maxX = Math.max(
+                0,
+                document.documentElement.clientWidth * start.zoomFactor -
+                  (rect?.width ?? 540 / start.zoomFactor) * start.zoomFactor,
+              );
+              const maxY = Math.max(
+                0,
+                document.documentElement.clientHeight * start.zoomFactor -
+                  (rect?.height ?? 400 / start.zoomFactor) * start.zoomFactor,
+              );
               setMiniPos({
-                x: Math.max(0, event.clientX - start.dx),
-                y: Math.max(0, event.clientY - start.dy),
+                x: Math.max(
+                  0,
+                  Math.min(maxX, event.clientX * start.zoomFactor - start.dx),
+                ),
+                y: Math.max(
+                  0,
+                  Math.min(maxY, event.clientY * start.zoomFactor - start.dy),
+                ),
               });
             }}
             onPointerUp={(event) => {
@@ -6540,21 +6648,40 @@ export default function RoomSheetPage({
             className="mini-drawing-body"
             title="つかんで動かすと見る場所をずらせます"
             onPointerDown={(event) => {
+              const zoomFactor = getDisplayZoomFactor();
               miniPanRef.current = {
-                clientX: event.clientX,
-                clientY: event.clientY,
+                clientX:
+                  zoomFactor === 1 ? event.clientX : event.clientX * zoomFactor,
+                clientY:
+                  zoomFactor === 1 ? event.clientY : event.clientY * zoomFactor,
                 from: miniOrigin,
+                zoomFactor,
               };
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
             onPointerMove={(event) => {
               const start = miniPanRef.current;
               if (start === null) return;
-              const unit =
-                miniSpan / Math.max(1, event.currentTarget.clientWidth);
+              if (start.zoomFactor === 1) {
+                const unit =
+                  miniSpan / Math.max(1, event.currentTarget.clientWidth);
+                setMiniPan({
+                  x: start.from.x - (event.clientX - start.clientX) * unit,
+                  y: start.from.y - (event.clientY - start.clientY) * unit,
+                });
+                return;
+              }
+              const width =
+                event.currentTarget.getBoundingClientRect().width *
+                start.zoomFactor;
+              const unit = miniSpan / Math.max(1, width);
               setMiniPan({
-                x: start.from.x - (event.clientX - start.clientX) * unit,
-                y: start.from.y - (event.clientY - start.clientY) * unit,
+                x:
+                  start.from.x -
+                  (event.clientX * start.zoomFactor - start.clientX) * unit,
+                y:
+                  start.from.y -
+                  (event.clientY * start.zoomFactor - start.clientY) * unit,
               });
             }}
             onPointerUp={(event) => {
