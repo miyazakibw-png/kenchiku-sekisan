@@ -44,6 +44,10 @@ textarea {
 }
 
 @media screen {
+  td select[data-match-input-height] {
+    height: var(--table-select-height) !important;
+  }
+
   :where(:root.input-font-scaled) :where(input, textarea, select) {
     height: var(--input-preserved-height, auto);
     line-height: calc(
@@ -55,11 +59,19 @@ textarea {
   :where(:root.input-font-scaled) :where(select) {
     padding-top: max(
       0px,
-      calc((var(--input-preserved-height, 1em) - 1em) / 2 - 1px)
+      calc(
+        (
+          var(--table-select-height, var(--input-preserved-height, 1em)) - 1em
+        ) / 2 - 1px
+      )
     ) !important;
     padding-bottom: max(
       0px,
-      calc((var(--input-preserved-height, 1em) - 1em) / 2 - 1px)
+      calc(
+        (
+          var(--table-select-height, var(--input-preserved-height, 1em)) - 1em
+        ) / 2 - 1px
+      )
     ) !important;
     vertical-align: middle;
   }

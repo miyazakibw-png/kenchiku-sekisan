@@ -323,4 +323,8 @@ table.estimate tr.subtotal.selected {
   :root[data-estimate-row-lower] table.estimate tbody td.open button {
     line-height: 1;
   }
+
+  table.estimate td.calc-type select {
+    min-width: calc(6em + 36px);
+  }
 }

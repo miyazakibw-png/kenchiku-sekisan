@@ -63,8 +63,26 @@ interface Props {
 /** 計算書から拾った数量を表示するチェック列（既定は仕上） */
 const CHECK_COLUMNS = ["床", "巾木", "壁", "柱", "梁", "張天井", "廻り縁"];
 const ESTIMATE_PARTS_TABLE_WIDTHS_KEY = "table-widths-estimate-parts-v1";
+const ESTIMATE_PARTS_CALC_TYPE_COLUMN_INDEX = 8;
 const MIN_NO_COLUMN_WIDTH = 121;
 const PREVIOUS_NO_COLUMN_WIDTH = 230;
+
+function estimatePartsMinimumColumnWidth(
+  table: HTMLTableElement,
+  index: number,
+): number {
+  if (
+    index !== ESTIMATE_PARTS_CALC_TYPE_COLUMN_INDEX ||
+    !window.matchMedia("screen").matches
+  )
+    return 0;
+  const select = table.querySelector<HTMLSelectElement>(
+    "tbody td.calc-type select",
+  );
+  return select
+    ? Number.parseFloat(window.getComputedStyle(select).minWidth) || 0
+    : 0;
+}
 
 if (typeof window !== "undefined") {
   try {
@@ -101,7 +119,10 @@ export default function EstimatePartsPage({
   initialEstimateRowId = null,
   jumpTarget = null,
 }: Props): JSX.Element {
-  const tableRef = useTableResize(ESTIMATE_PARTS_TABLE_WIDTHS_KEY);
+  const tableRef = useTableResize(
+    ESTIMATE_PARTS_TABLE_WIDTHS_KEY,
+    estimatePartsMinimumColumnWidth,
+  );
   /** 計算書を開く前の画面の位置（戻ったときに同じ所を出す） */
   const pageRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef(0);
@@ -1078,7 +1099,7 @@ export default function EstimatePartsPage({
                         }),
                       )}
                 </td>
-                <td>
+                <td className="calc-type">
                   {isSubtotal ? (
                     ""
                   ) : (

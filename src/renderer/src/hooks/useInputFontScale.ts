@@ -10,7 +10,7 @@ const INPUT_PRESERVED_ROW_HEIGHT_PROPERTY = "--input-preserved-row-height";
 const INPUT_PRESERVED_LINE_HEIGHT_PROPERTY = "--input-preserved-line-height";
 const INPUT_PRESERVED_LINE_HEIGHT_SELECTOR =
   ".check-name.calc-value, td.check.number.calc-value, td.num.error";
-const PRINT_PREVIEW_SELECTOR =
+export const PRINT_PREVIEW_SELECTOR =
   ".calc-print-sheet, .calc-print-page, .aggregate-print-page, .room-calc-print-page, .summary-sheet-print, .summary-sheet-page, .furniture-print";
 
 let lineHeightRatiosMeasured = false;
