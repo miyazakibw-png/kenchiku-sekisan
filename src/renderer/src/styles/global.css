@@ -53,6 +53,14 @@ textarea {
   }
 
   :where(:root.input-font-scaled) :where(select) {
+    padding-top: max(
+      0px,
+      calc((var(--input-preserved-height, 1em) - 1em) / 2 - 1px)
+    ) !important;
+    padding-bottom: max(
+      0px,
+      calc((var(--input-preserved-height, 1em) - 1em) / 2 - 1px)
+    ) !important;
     vertical-align: middle;
   }
 
