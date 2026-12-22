@@ -19,6 +19,7 @@ let inputHeightResizeHandler: (() => void) | null = null;
 let pendingInputHeights = new Set<FormControl>();
 let pendingPreservedLineHeights = new Set<HTMLElement>();
 let inputHeightFrame: number | null = null;
+let pendingBaseScaleMeasurement = false;
 
 function measureLineHeightRatio(fontFamily: string, text = "Mg"): number {
   const sample = document.createElement("span");
@@ -163,8 +164,35 @@ function scheduleInputHeightBatch(): void {
     pendingInputHeights.clear();
     const lineHeightElements = [...pendingPreservedLineHeights];
     pendingPreservedLineHeights.clear();
-    measureInputHeights(controls);
-    preserveComputedLineHeights(lineHeightElements);
+    const measureAtBaseScale = pendingBaseScaleMeasurement;
+    pendingBaseScaleMeasurement = false;
+    const root = document.documentElement;
+    const restoreScaledRoot =
+      measureAtBaseScale && root.classList.contains("input-font-scaled");
+    const previousScale = root.style.getPropertyValue(INPUT_SCALE_PROPERTY);
+    const previousScalePriority =
+      root.style.getPropertyPriority(INPUT_SCALE_PROPERTY);
+    if (restoreScaledRoot) {
+      root.classList.remove("input-font-scaled");
+      root.style.setProperty(INPUT_SCALE_PROPERTY, "1");
+    }
+    try {
+      measureInputHeights(controls);
+      preserveComputedLineHeights(lineHeightElements);
+    } finally {
+      if (restoreScaledRoot) {
+        if (previousScale) {
+          root.style.setProperty(
+            INPUT_SCALE_PROPERTY,
+            previousScale,
+            previousScalePriority,
+          );
+        } else {
+          root.style.removeProperty(INPUT_SCALE_PROPERTY);
+        }
+        root.classList.add("input-font-scaled");
+      }
+    }
     scheduleInputHeightBatch();
   });
 }
@@ -366,6 +394,38 @@ function queueCurrentInputHeights(): void {
   scheduleInputHeightBatch();
 }
 
+export function remeasureInputHeightsIn(selector: string): void {
+  if (!document.documentElement.classList.contains("input-font-scaled")) return;
+
+  const containers = [
+    ...document.querySelectorAll<HTMLElement>(selector),
+  ].filter((container) => !container.closest(PRINT_PREVIEW_SELECTOR));
+  let hasMeasurements = false;
+  containers.forEach((container) => {
+    const controls =
+      container.querySelectorAll<FormControl>("input, textarea, select");
+    const lineHeightElements = container.querySelectorAll<HTMLElement>(
+      INPUT_PRESERVED_LINE_HEIGHT_SELECTOR,
+    );
+    hasMeasurements ||= controls.length > 0 || lineHeightElements.length > 0;
+    controls.forEach((control) =>
+      control.style.removeProperty(INPUT_PRESERVED_HEIGHT_PROPERTY),
+    );
+    container
+      .querySelectorAll<HTMLTableRowElement>("tr")
+      .forEach((row) =>
+        row.style.removeProperty(INPUT_PRESERVED_ROW_HEIGHT_PROPERTY),
+      );
+    lineHeightElements.forEach((element) =>
+      element.style.removeProperty(INPUT_PRESERVED_LINE_HEIGHT_PROPERTY),
+    );
+    queueInputHeightsIn(container);
+  });
+  if (!hasMeasurements) return;
+  pendingBaseScaleMeasurement = true;
+  scheduleInputHeightBatch();
+}
+
 function styleVisibilityChanged(record: MutationRecord): boolean {
   const target = record.target;
   if (!(target instanceof Element)) return false;
@@ -386,6 +446,7 @@ function clearInputHeightPreservation(): void {
     window.cancelAnimationFrame(inputHeightFrame);
     inputHeightFrame = null;
   }
+  pendingBaseScaleMeasurement = false;
   pendingInputHeights.clear();
   inputHeightObserver?.disconnect();
   inputHeightObserver = null;

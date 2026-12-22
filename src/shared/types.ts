@@ -1228,3 +1228,9 @@ export interface LineStyleSettings {
 
 /** 入力欄（input/select/textarea）の文字倍率 */
 export type InputFontScale = number;
+
+/** 表の行の高さ（現在の高さからの差分px） */
+export interface TableRowHeights {
+  estimateParts: number;
+  miscFurniture: number;
+}

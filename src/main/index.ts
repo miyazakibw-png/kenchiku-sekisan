@@ -157,6 +157,10 @@ import {
   saveInputFontScale,
 } from "./services/inputFontScaleService";
 import {
+  getTableRowHeights,
+  saveTableRowHeights,
+} from "./services/tableRowHeightService";
+import {
   getCheckSheetPartMap,
   getCheckSheetShownParts,
   saveCheckSheetPartMap,
@@ -205,6 +209,7 @@ import type {
   BackupInfo,
   ImeMode,
   InputFontScale,
+  TableRowHeights,
   LineStyleSettings,
   BackupResult,
   ProjectFileResult,
@@ -806,6 +811,19 @@ function registerIpcHandlers(): void {
     }
     return saved;
   });
+  ipcMain.handle(IPC.tableRowHeightsGet, () =>
+    getTableRowHeights(getDatabase()),
+  );
+  ipcMain.handle(
+    IPC.tableRowHeightsSave,
+    (_event, settings: TableRowHeights) => {
+      const saved = saveTableRowHeights(getDatabase(), settings);
+      for (const contents of webContents.getAllWebContents()) {
+        contents.send(IPC.tableRowHeightsChanged, saved);
+      }
+      return saved;
+    },
+  );
   ipcMain.handle(IPC.checkSheetPartMapGet, () =>
     getCheckSheetPartMap(getDatabase()),
   );

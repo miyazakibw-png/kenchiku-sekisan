@@ -175,3 +175,39 @@
     display: none;
   }
 }
+
+@media screen {
+  :root.input-font-scaled[data-misc-furniture-row-higher]
+    .misc-page
+    table.grid.misc
+    tbody
+    td {
+    line-height: 1;
+  }
+
+  :root[data-misc-furniture-row-higher]
+    .misc-page
+    table.grid.misc
+    tbody
+    tr {
+    height: calc(20px + var(--misc-furniture-row-delta));
+  }
+
+  :root[data-misc-furniture-row-higher]
+    .misc-page
+    table.grid.misc
+    tbody
+    td {
+    height: calc(20px + var(--misc-furniture-row-delta));
+    vertical-align: middle;
+  }
+
+  :root[data-misc-furniture-row-higher]
+    .misc-page
+    table.grid.misc
+    tbody
+    td
+    input {
+    vertical-align: middle;
+  }
+}

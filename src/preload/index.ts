@@ -31,6 +31,7 @@ import type {
   EstimateRow,
   ImeMode,
   InputFontScale,
+  TableRowHeights,
   LineStyleSettings,
   FinishAssembly,
   Fitting,
@@ -440,6 +441,20 @@ const api = {
   ): void => {
     ipcRenderer.on(IPC.inputFontScaleChanged, (_event, scale) =>
       listener(scale as InputFontScale),
+    );
+  },
+  /** 表の行の高さ。未設定なら今の高さ */
+  getTableRowHeights: (): Promise<TableRowHeights> =>
+    ipcRenderer.invoke(IPC.tableRowHeightsGet),
+  saveTableRowHeights: (
+    settings: TableRowHeights,
+  ): Promise<TableRowHeights> =>
+    ipcRenderer.invoke(IPC.tableRowHeightsSave, settings),
+  onTableRowHeightsChanged: (
+    listener: (settings: TableRowHeights) => void,
+  ): void => {
+    ipcRenderer.on(IPC.tableRowHeightsChanged, (_event, settings) =>
+      listener(settings as TableRowHeights),
     );
   },
   /** チェック表：管理用部位の番号 → 計上する部位番号の並び（例 "10-19"） */

@@ -3,6 +3,7 @@ import type {
   BackupInfo,
   LineStyleSettings,
   ProjectSummary,
+  TableRowHeights,
 } from "@shared/types";
 import { imeAutoEnabled, setImeAutoEnabled } from "../../hooks/useImeMode";
 import {
@@ -13,6 +14,10 @@ import {
   applyInputFontScale,
   DEFAULT_INPUT_FONT_SCALE,
 } from "../../hooks/useInputFontScale";
+import {
+  applyTableRowHeights,
+  DEFAULT_TABLE_ROW_HEIGHTS,
+} from "../../hooks/useTableRowHeights";
 import "./SettingsPage.css";
 
 /** 線の形の選べる種類（エクセルの線種に合わせた言い方） */
@@ -26,6 +31,8 @@ const INPUT_FONT_SCALE_OPTIONS = Array.from(
   { length: 11 },
   (_value, index) => (100 + index * 5) / 100,
 );
+const ESTIMATE_PARTS_ROW_HEIGHT_DELTAS = [0, -2, -4, -6];
+const MISC_FURNITURE_ROW_HEIGHT_DELTAS = [0, 2, 4, 6, 8, 10];
 
 function sizeText(size: number): string {
   if (size < 1024) return `${size} バイト`;
@@ -47,6 +54,10 @@ export default function SettingsPage(): JSX.Element {
     DEFAULT_INPUT_FONT_SCALE,
   );
   const [inputFontScaleMessage, setInputFontScaleMessage] = useState("");
+  const [tableRowHeights, setTableRowHeights] = useState<TableRowHeights>(
+    DEFAULT_TABLE_ROW_HEIGHTS,
+  );
+  const [tableRowHeightsMessage, setTableRowHeightsMessage] = useState("");
   /** 1物件だけの掃き出し・読み込み（パソコン2台でのデータ移動用） */
   const [projectList, setProjectList] = useState<ProjectSummary[]>([]);
   const [pickedProjectId, setPickedProjectId] = useState(0);
@@ -77,6 +88,11 @@ export default function SettingsPage(): JSX.Element {
     window.sekisan.onInputFontScaleChanged(setInputFontScale);
   }, []);
 
+  useEffect(() => {
+    void window.sekisan.getTableRowHeights().then(setTableRowHeights);
+    window.sekisan.onTableRowHeightsChanged(setTableRowHeights);
+  }, []);
+
   /** 直したらすぐ画面に当てて見せる（保存もする） */
   const editLines = (next: LineStyleSettings): void => {
     setLines(next);
@@ -98,6 +114,17 @@ export default function SettingsPage(): JSX.Element {
     void window.sekisan.saveInputFontScale(scale).then(setInputFontScale);
     setInputFontScaleMessage(
       "入力欄の文字の大きさを変えました（すべての工事・すべての画面に効きます）",
+    );
+  };
+
+  const editTableRowHeights = (settings: TableRowHeights): void => {
+    setTableRowHeights(settings);
+    applyTableRowHeights(settings);
+    void window.sekisan
+      .saveTableRowHeights(settings)
+      .then(setTableRowHeights);
+    setTableRowHeightsMessage(
+      "表の行の高さを変えました（すべての工事・すべての画面に効きます）",
     );
   };
 
@@ -388,6 +415,69 @@ export default function SettingsPage(): JSX.Element {
         </div>
         {inputFontScaleMessage !== "" && (
           <p className="settings-message">{inputFontScaleMessage}</p>
+        )}
+      </section>
+      <section className="settings-card">
+        <h3>表の行の高さ</h3>
+        <p className="settings-note">
+          印刷・PDFは変わりません。「表示」の倍率や「入力欄の文字の大きさ」とは別の設定です。
+        </p>
+        <table className="settings-table">
+          <tbody>
+            <tr>
+              <th>部位別入力表</th>
+              <td>
+                <select
+                  value={tableRowHeights.estimateParts}
+                  onChange={(event) =>
+                    editTableRowHeights({
+                      ...tableRowHeights,
+                      estimateParts: Number(event.target.value),
+                    })
+                  }
+                >
+                  {ESTIMATE_PARTS_ROW_HEIGHT_DELTAS.map((delta) => (
+                    <option key={delta} value={delta}>
+                      {delta === 0
+                        ? "今の高さ"
+                        : `−${Math.abs(delta)}px`}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <th>雑・金物／家具・設備の計算書</th>
+              <td>
+                <select
+                  value={tableRowHeights.miscFurniture}
+                  onChange={(event) =>
+                    editTableRowHeights({
+                      ...tableRowHeights,
+                      miscFurniture: Number(event.target.value),
+                    })
+                  }
+                >
+                  {MISC_FURNITURE_ROW_HEIGHT_DELTAS.map((delta) => (
+                    <option key={delta} value={delta}>
+                      {delta === 0 ? "今の高さ" : `＋${delta}px`}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="settings-buttons">
+          <button
+            type="button"
+            onClick={() => editTableRowHeights(DEFAULT_TABLE_ROW_HEIGHTS)}
+          >
+            ↺ もとに戻す
+          </button>
+        </div>
+        {tableRowHeightsMessage !== "" && (
+          <p className="settings-message">{tableRowHeightsMessage}</p>
         )}
       </section>
       <section className="settings-card">

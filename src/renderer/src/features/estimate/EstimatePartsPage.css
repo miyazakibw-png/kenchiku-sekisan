@@ -282,3 +282,45 @@ table.estimate tr.subtotal.selected {
     margin-bottom: 0;
   }
 }
+
+@media screen {
+  :root[data-estimate-row-lower] table.estimate {
+    --estimate-parts-action-size: calc(
+      25px + var(--estimate-parts-row-delta)
+    );
+  }
+
+  :root[data-estimate-row-lower] table.estimate tbody td {
+    line-height: 1;
+  }
+
+  :root[data-estimate-row-lower] table.estimate tbody td.check {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+
+  :root[data-estimate-row-lower] table.estimate tbody td.check .check-name,
+  :root[data-estimate-row-lower] table.estimate tbody td .subtotal-label {
+    line-height: 1;
+  }
+
+  :root[data-estimate-row-lower]
+    table.estimate tbody td
+    input:not([type="checkbox"]) {
+    height: var(--estimate-parts-action-size);
+    max-height: var(--estimate-parts-action-size);
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  :root[data-estimate-row-lower] table.estimate tbody td select {
+    height: var(--estimate-parts-action-size);
+    max-height: var(--estimate-parts-action-size);
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+  }
+
+  :root[data-estimate-row-lower] table.estimate tbody td.open button {
+    line-height: 1;
+  }
+}

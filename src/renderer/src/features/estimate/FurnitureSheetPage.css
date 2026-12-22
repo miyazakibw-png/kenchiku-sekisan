@@ -367,3 +367,30 @@
     display: none;
   }
 }
+
+@media screen {
+  :root[data-misc-furniture-row-higher]
+    .furniture-page:not(.furniture-print)
+    .furniture-table
+    tbody
+    tr {
+    height: calc(21px + var(--misc-furniture-row-delta));
+  }
+
+  :root[data-misc-furniture-row-higher]
+    .furniture-page:not(.furniture-print)
+    .furniture-table
+    tbody
+    :is(th, td) {
+    height: calc(21px + var(--misc-furniture-row-delta));
+    vertical-align: middle;
+  }
+
+  :root[data-misc-furniture-row-higher]
+    .furniture-page:not(.furniture-print)
+    .furniture-table
+    tbody
+    input {
+    vertical-align: middle;
+  }
+}

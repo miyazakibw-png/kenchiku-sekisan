@@ -13,6 +13,7 @@ import { refocusWindow, useInputRecovery } from "./hooks/useInputRecovery";
 import { useImeMode } from "./hooks/useImeMode";
 import { useLineStyles } from "./hooks/useLineStyles";
 import { useInputFontScale } from "./hooks/useInputFontScale";
+import { useTableRowHeights } from "./hooks/useTableRowHeights";
 import { useStickyHeaders } from "./features/grid/useStickyHeaders";
 import {
   useDisplayZoom,
@@ -72,6 +73,7 @@ export default function App(): JSX.Element {
   useImeMode();
   useLineStyles();
   useInputFontScale();
+  useTableRowHeights();
 
   // 画面を切り替えるたびにマスターを読み直す（科目マスターを直した内容をすぐ他画面へ反映する）
   // 工事の画面ではその工事専用のマスター（無い種類は基本マスター）を使う
