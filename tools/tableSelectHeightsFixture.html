@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>Table select height fixture</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+      }
+
+      table {
+        border-collapse: collapse;
+      }
+
+      td {
+        border: 1px solid #777;
+        padding: 0;
+      }
+
+      input,
+      select {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      input {
+        height: 16px;
+        padding: 0;
+      }
+
+      select {
+        height: 16px;
+        padding: 0;
+      }
+
+      #mechanism input,
+      #date-row input,
+      #print-row input,
+      #checkbox-row input,
+      #password-row input,
+      .tall-input {
+        height: 28px;
+        padding: 5px;
+      }
+
+      #benchmark input {
+        height: 18px;
+        padding: 2px;
+      }
+
+      @media screen {
+        td select[data-match-input-height] {
+          height: var(--table-select-height) !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hook"></div>
+    <table id="mechanism">
+      <tbody>
+        <tr id="mechanism-row">
+          <td><input id="mechanism-input" value="入力欄" /></td>
+          <td>
+            <select id="mechanism-select">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <table>
+      <tbody>
+        <tr id="date-row">
+          <td><input id="date-input" type="date" /></td>
+          <td>
+            <select id="date-select">
+              <option>日付</option>
+            </select>
+          </td>
+        </tr>
+        <tr id="no-input-row">
+          <td>入力欄なし</td>
+          <td>
+            <select id="no-input-select">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+        <tr id="checkbox-row">
+          <td><input id="checkbox-input" type="checkbox" /></td>
+          <td>
+            <select id="checkbox-select">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+        <tr id="password-row">
+          <td><input id="password-input" type="password" /></td>
+          <td>
+            <select id="password-select">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+        <tr id="hidden-row">
+          <td><input id="hidden-input" type="text" hidden /></td>
+          <td>
+            <select id="hidden-select">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+        <tr id="multiple-row">
+          <td><input class="tall-input" value="入力欄" /></td>
+          <td>
+            <select id="multiple-select" multiple size="2">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+        <tr id="size-row">
+          <td><input class="tall-input" value="入力欄" /></td>
+          <td>
+            <select id="size-select" size="2">
+              <option>選択欄</option>
+            </select>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="calc-print-sheet">
+      <table>
+        <tbody>
+          <tr id="print-row">
+            <td><input id="print-input" value="印刷" /></td>
+            <td>
+              <select id="print-select">
+                <option>印刷用</option>
+              </select>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <table id="benchmark">
+      <tbody></tbody>
+    </table>
+    <div id="dynamic"></div>
+  </body>
+</html>

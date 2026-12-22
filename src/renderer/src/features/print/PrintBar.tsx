@@ -43,6 +43,18 @@ function applyScale(area: HTMLElement, kind: PaperKind): void {
   }
 }
 
+async function printCurrentScreen(job: () => Promise<unknown>): Promise<void> {
+  window.dispatchEvent(new Event("beforeprint"));
+  await new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => resolve());
+  });
+  try {
+    await job();
+  } finally {
+    window.dispatchEvent(new Event("afterprint"));
+  }
+}
+
 const PAPER_KEY = "printPaper";
 
 function savedPaper(): PaperKind {
@@ -72,6 +84,10 @@ export default function PrintBar({
       try {
         applyScale(area, paper);
         await job(area, screenName(area, projectName));
+      } catch (error) {
+        window.alert(
+          error instanceof Error ? error.message : "保存できませんでした",
+        );
       } finally {
         setBusy(false);
       }
@@ -111,7 +127,9 @@ export default function PrintBar({
         onClick={() =>
           void run(async () => {
             const { pageSize, landscape } = paperOf(paper);
-            await window.sekisan.printPaper({ pageSize, landscape });
+            await printCurrentScreen(() =>
+              window.sekisan.printPaper({ pageSize, landscape }),
+            );
           })
         }
       >
@@ -124,7 +142,9 @@ export default function PrintBar({
         onClick={() =>
           void run(async (_area, name) => {
             const { pageSize, landscape } = paperOf(paper);
-            await window.sekisan.printPdf(name, { pageSize, landscape });
+            await printCurrentScreen(() =>
+              window.sekisan.printPdf(name, { pageSize, landscape }),
+            );
           })
         }
       >

@@ -11,20 +11,33 @@ import MasterCodeInput, {
   MasterCodeOptions,
 } from "../../components/MasterCodeInput";
 import PickInput, { type PickEntry } from "../../components/PickInput";
-import { buildPastePreview } from "../grid/gridClipboard";
+import { normalizePastedMatrix, parseTsv } from "@shared/tsv";
 import {
+  appendTransferRows,
   applyDetail,
+  applyDetailKeepingPart,
   applyEstimateParts,
-  buildTransferColumns,
   emptyTransferRow,
   formatQuantity,
   insertTransferRow,
+  insertTransferRows,
+  moveTransferRow,
+  overwriteTransferRows,
   parseQuantity,
   removeTransferRow,
   resolveTransferInherited,
   toTransferDrafts,
   updateTransferRow,
+  withInitialTransferRows,
 } from "./transferRows";
+import {
+  copyTransferCells,
+  isCellInRange,
+  pasteTransferCells,
+  type TransferCellPos,
+} from "./transferCells";
+import { resolvePartNumberInput } from "./partNumberInput";
+import { DETAIL_PICK_COLUMNS } from "./detailPickColumns";
 import "./EstimatePartsPage.css";
 import "./TransferSheetPage.css";
 import { useTableResize } from "../../hooks/useTableResize";
@@ -49,7 +62,7 @@ export default function TransferSheetPage({
   options,
   onBack,
 }: Props): JSX.Element {
-  const tableRef = useTableResize("table-widths-transfer-sheet-v1");
+  const tableRef = useTableResize("table-widths-transfer-sheet-v2");
   const [rows, setRows] = useState<TransferRowDraft[]>([]);
   const [selected, setSelected] = useState(0);
   const [message, setMessage] = useState("");
@@ -57,20 +70,95 @@ export default function TransferSheetPage({
   const [source, setSource] = useState<CallSource>("basic");
   const [subjectId, setSubjectId] = useState<number | null>(null);
   const [details, setDetails] = useState<Detail[]>([]);
+  const [numberOptions, setNumberOptions] = useState<{
+    for: number | null;
+    items: Detail[];
+  }>({ for: null, items: [] });
   const [partsOpen, setPartsOpen] = useState(false);
   const [estimateRows, setEstimateRows] = useState<EstimateRow[]>([]);
-  /** 明細IDで呼び出すための明細マスター（科目ごとに一度だけ読む） */
-  const [detailCache, setDetailCache] = useState<Record<number, Detail[]>>({});
+  /** 行コピー（複数行可。Shift+クリックで広げる） */
+  const [selectedEnd, setSelectedEnd] = useState(0);
+  const [rowClip, setRowClip] = useState<TransferRowDraft[]>([]);
+  /** カーソルのマスと、Shift+クリックで広げた範囲 */
+  const [cell, setCell] = useState<TransferCellPos>({
+    row: 0,
+    line: 0,
+    col: 0,
+  });
+  const [cellEnd, setCellEnd] = useState<TransferCellPos>({
+    row: 0,
+    line: 0,
+    col: 0,
+  });
 
   const history = useRowsHistory(rows, setRows);
 
   const inherited = useMemo(() => resolveTransferInherited(rows), [rows]);
 
+  /** 部位Ⅰ・部位Ⅱの欄で呼び出せる、部位別入力表の入力分（重複を消した一覧） */
+  const part1Entries = useMemo<PickEntry[]>(
+    () =>
+      Array.from(
+        new Set(
+          estimateRows
+            .map((row) => row.part1.trim())
+            .filter((text) => text !== ""),
+        ),
+      ).map((text) => ({ value: text, label: text })),
+    [estimateRows],
+  );
+  const part2Entries = useMemo<PickEntry[]>(
+    () =>
+      Array.from(
+        new Set(
+          estimateRows
+            .map((row) => row.part2.trim())
+            .filter((text) => text !== ""),
+        ),
+      ).map((text) => ({ value: text, label: text })),
+    [estimateRows],
+  );
+  const pickupPartEntries: PickEntry[] = useMemo(
+    () =>
+      options.pickupParts.map((part) => ({
+        value: String(part.id),
+        label: `${part.name}${part.note ? `　${part.note}` : ""}`,
+      })),
+    [options.pickupParts],
+  );
+  const numberEntries: PickEntry[] = useMemo(
+    () =>
+      numberOptions.items.map((item) => ({
+        value: item.detailNumber?.toFixed(2) ?? "",
+        label: `${item.partName} ${item.name} ${item.descriptionLower}`.trim(),
+        cells: [
+          {
+            upper:
+              item.partNumber === null || item.partNumber === undefined
+                ? ""
+                : String(item.partNumber),
+          },
+          { upper: item.detailNumber?.toFixed(2) ?? "" },
+          { upper: item.partName, lower: item.name },
+          {
+            upper: item.descriptionUpper,
+            lower: item.descriptionLower,
+          },
+          { upper: item.unit },
+          {
+            upper: item.remarksUpper,
+            lower: item.remarksLower,
+          },
+        ],
+      })),
+    [numberOptions.items],
+  );
+
   const { markSaved } = useSaveOnLeave(rows, () => save(true));
 
   const reload = useCallback(async () => {
-    const next = toTransferDrafts(
-      await window.sekisan.listTransferRows(project.id),
+    const next = withInitialTransferRows(
+      toTransferDrafts(await window.sekisan.listTransferRows(project.id)),
     );
     setRows(next);
     markSaved(next);
@@ -79,6 +167,16 @@ export default function TransferSheetPage({
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // 部位Ⅰ・部位Ⅱの欄の呼び出し用に、部位別入力表の行を読んでおく
+  useEffect(() => {
+    void (async () =>
+      setEstimateRows(
+        (await window.sekisan.listEstimateRows(project.id)).filter(
+          (row) => row.rowType !== "subtotal",
+        ),
+      ))();
+  }, [project.id]);
 
   useEffect(() => {
     if (!callOpen || subjectId === null) {
@@ -92,6 +190,38 @@ export default function TransferSheetPage({
           : await window.sekisan.listDetails(subjectId, project.id),
       ))();
   }, [callOpen, project.id, source, subjectId]);
+
+  const loadNumberOptions = useCallback(
+    async (detailSubjectId: number | null): Promise<void> => {
+      setNumberOptions({ for: detailSubjectId, items: [] });
+      if (detailSubjectId === null) return;
+      const projectDetails = await window.sekisan.listDetails(
+        detailSubjectId,
+        project.id,
+      );
+      const basicDetails = await window.sekisan.listDetails(
+        detailSubjectId,
+        null,
+      );
+      const projectNumbers = new Set(
+        projectDetails.map((detail) => detail.detailNumber),
+      );
+      setNumberOptions((current) =>
+        current.for === detailSubjectId
+          ? {
+              for: detailSubjectId,
+              items: [
+                ...projectDetails,
+                ...basicDetails.filter(
+                  (detail) => !projectNumbers.has(detail.detailNumber),
+                ),
+              ],
+            }
+          : current,
+      );
+    },
+    [project.id],
+  );
 
   const save = useCallback(
     async (quiet = false) => {
@@ -140,44 +270,82 @@ export default function TransferSheetPage({
     [history, selected],
   );
 
-  /**
-   * 明細IDを打って明細マスターから呼び出す。
-   * 科目（打った行、無ければ上の行から引き継いだ科目）の明細を探す。
-   */
-  const callDetailNumber = useCallback(
-    async (index: number, subject: number | null, text: string) => {
-      const trimmed = text.trim();
-      if (trimmed === "") {
+  const applyDetailNumber = useCallback(
+    async (index: number, text: string): Promise<void> => {
+      const row = rows[index];
+      if (!row) return;
+      const value = text.trim();
+      if (value === "") {
         update(index, { detailNumber: null });
         return;
       }
-      const parsed = Number.parseFloat(trimmed);
-      if (Number.isNaN(parsed)) {
+      const number = Number.parseFloat(value);
+      if (Number.isNaN(number)) {
         setMessage("明細IDは数字で入れてください");
         return;
       }
-      update(index, { detailNumber: parsed });
-      if (subject === null) {
-        setMessage("科目IDを先に入れてください（明細を探せません）");
-        return;
-      }
-      const list =
-        detailCache[subject] ??
-        (await window.sekisan.listDetails(subject, project.id));
-      setDetailCache((current) => ({ ...current, [subject]: list }));
-      const found = list.find((detail) => detail.detailNumber === parsed);
-      if (!found) {
-        setMessage(`明細ID ${trimmed} は科目 ${subject} にありません`);
-        return;
-      }
       history.edit((current) =>
-        current.map((row, at) =>
-          at === index ? applyDetail(row, found) : row,
-        ),
+        updateTransferRow(current, index, { detailNumber: number }),
       );
-      setMessage(`${found.name} を呼び出しました`);
+
+      const effectiveSubjectId = row.subjectId ?? inherited[index]?.subjectId;
+      const subjectIds =
+        effectiveSubjectId === null || effectiveSubjectId === undefined
+          ? options.subjects.map((subject) => subject.id)
+          : [effectiveSubjectId];
+      const effectivePartId = row.partId ?? inherited[index]?.partId ?? null;
+      const preferredPartName =
+        row.partName.trim() ||
+        options.pickupParts
+          .find((part) => part.id === effectivePartId)
+          ?.name.trim() ||
+        "";
+      let found: Detail | undefined;
+      for (const subjectKey of subjectIds) {
+        for (const scope of [project.id, null]) {
+          const list = await window.sekisan.listDetails(subjectKey, scope);
+          const hits = list.filter(
+            (detail) =>
+              detail.detailNumber !== null &&
+              Math.abs(detail.detailNumber - number) < 0.005,
+          );
+          if (hits.length === 0) continue;
+          found =
+            (preferredPartName === ""
+              ? undefined
+              : hits.find(
+                  (detail) => detail.partName.trim() === preferredPartName,
+                )) ?? hits[0];
+          break;
+        }
+        if (found) break;
+      }
+      if (!found) {
+        setMessage(`明細ID ${value} の明細が見つかりません`);
+        return;
+      }
+      const detail = found;
+      history.edit((current) => {
+        const currentRow = current[index];
+        return currentRow
+          ? updateTransferRow(
+              current,
+              index,
+              applyDetailKeepingPart(currentRow, detail),
+            )
+          : current;
+      });
+      setMessage(`${detail.name} を呼び出しました`);
     },
-    [detailCache, history, project.id, update],
+    [
+      history,
+      inherited,
+      options.pickupParts,
+      options.subjects,
+      project.id,
+      rows,
+      update,
+    ],
   );
 
   const materialEntries = useMemo(
@@ -201,31 +369,110 @@ export default function TransferSheetPage({
     [options.subjects],
   );
 
-  const pasteColumns = useMemo(
-    () =>
-      buildTransferColumns(materialEntries, unitEntries, options.pickupParts),
-    [materialEntries, options.pickupParts, unitEntries],
+  const masters = useMemo(
+    () => ({ units: unitEntries, parts: options.pickupParts }),
+    [options.pickupParts, unitEntries],
   );
 
-  /** エクセルの表をそのまま貼り付ける（選んでいる行の科目ID列から取り込む） */
+  /** 選んでいるマスを左上にして、エクセルの表を取り込む */
+  const pasteCells = useCallback(
+    (text: string) => {
+      if (text.trim() === "") return;
+      const matrix = normalizePastedMatrix(parseTsv(text));
+      const result = pasteTransferCells(rows, cell, matrix, masters);
+      history.edit(result.rows);
+      const notes = [
+        result.addedRows > 0 ? `${result.addedRows} 行追加` : "",
+        result.errorCount > 0
+          ? `取り込めない値 ${result.errorCount} 件（${result.firstError}）`
+          : "",
+      ].filter((note) => note !== "");
+      setMessage(
+        notes.length === 0
+          ? "貼り付けました"
+          : `貼り付けました（${notes.join("／")}）`,
+      );
+    },
+    [cell, history, masters, rows],
+  );
+
+  /** エクセルの表をそのまま貼り付ける（選んでいるマスから取り込む） */
   const pasteFromExcel = useCallback(async () => {
-    const text = await navigator.clipboard.readText();
-    if (text.trim() === "") return;
-    const preview = buildPastePreview(
-      rows,
-      pasteColumns,
-      text,
-      Math.min(selected, Math.max(rows.length - 1, 0)),
-      0,
-      () => emptyTransferRow(),
+    pasteCells(await navigator.clipboard.readText());
+  }, [pasteCells]);
+
+  /** 選んだマスをエクセルへコピーする */
+  const copyCells = useCallback((): string => {
+    return copyTransferCells(rows, { start: cell, end: cellEnd });
+  }, [cell, cellEnd, rows]);
+
+  const selectionStart = Math.min(selected, selectedEnd);
+  const selectionEnd = Math.max(selected, selectedEnd);
+
+  /** 行コピー（複数行可） */
+  const copyRows = useCallback(() => {
+    const copied = rows.slice(selectionStart, selectionEnd + 1);
+    if (copied.length === 0) return;
+    setRowClip(copied);
+    setMessage(
+      `⧉ ${copied.length} 行をコピーしました（貼り付けたい行にカーソルを置いて「上書貼付」「挿入貼付」「追加貼付」）`,
     );
-    history.edit(preview.rows);
-    const notes = [
-      `${preview.addedRows} 行追加`,
-      preview.errorCount > 0 ? `取り込めない値 ${preview.errorCount} 件` : "",
-    ].filter((note) => note !== "");
-    setMessage(`貼り付けました（${notes.join("／")}）`);
-  }, [history, pasteColumns, rows, selected]);
+  }, [rows, selectionEnd, selectionStart]);
+
+  const pasteRows = useCallback(
+    (mode: "over" | "insert" | "append") => {
+      if (rowClip.length === 0) return;
+      const next =
+        mode === "over"
+          ? overwriteTransferRows(rows, selectionStart, rowClip)
+          : mode === "insert"
+            ? insertTransferRows(rows, selectionStart, rowClip)
+            : appendTransferRows(rows, rowClip);
+      history.edit(next);
+      const where =
+        mode === "over" ? "上書き" : mode === "insert" ? "挿入" : "追加";
+      setMessage(`${rowClip.length} 行を${where}しました`);
+    },
+    [history, rowClip, rows, selectionStart],
+  );
+
+  /** マスを選んだときの共通の割り当て（Shift+クリックで範囲を広げる） */
+  const cellProps = useCallback(
+    (row: number, line: number, col: number) => ({
+      onFocus: () => {
+        const pos = { row, line, col };
+        setCell(pos);
+        setCellEnd(pos);
+        setSelected(row);
+        setSelectedEnd(row);
+      },
+      onMouseDown: (event: React.MouseEvent<HTMLInputElement>) => {
+        if (!event.shiftKey) return;
+        event.preventDefault();
+        setCellEnd({ row, line, col });
+        setSelectedEnd(row);
+      },
+    }),
+    [],
+  );
+  const cellCaptureProps = useCallback(
+    (row: number, line: number, col: number) => ({
+      onMouseDownCapture: (
+        event: React.MouseEvent<HTMLTableCellElement>,
+      ): void => {
+        if (!event.shiftKey) return;
+        event.preventDefault();
+        setCellEnd({ row, line, col });
+        setSelectedEnd(row);
+      },
+    }),
+    [],
+  );
+
+  const cellClass = (row: number, line: number, col: number): string =>
+    isCellInRange({ start: cell, end: cellEnd }, { row, line, col })
+      ? "picked"
+      : "";
 
   return (
     <div className="estimate-page transfer-page">
@@ -269,7 +516,7 @@ export default function TransferSheetPage({
           type="button"
           onClick={() => history.edit(insertTransferRow(rows, selected))}
         >
-          ➕ 行挿入
+          ⤒ 行挿入
         </button>
         <button
           type="button"
@@ -295,10 +542,41 @@ export default function TransferSheetPage({
         </button>
         <button
           type="button"
-          title="エクセルでコピーした表を、選んでいる行の科目IDから取り込みます（列の順番：科目ID・仕上区分・部位ID・明細ID・部位名・名称・摘要上・摘要下・数量・単位・備考上・備考下）"
+          title="カーソルのマスを左上にして、エクセルでコピーした表を取り込みます（表の中で Ctrl+V でも同じです）"
           onClick={() => void pasteFromExcel()}
         >
           📋 エクセルから貼付
+        </button>
+        <button
+          type="button"
+          title="カーソルの行（Shift+クリックで広げた行）を控えます"
+          onClick={copyRows}
+        >
+          ⧉ 行コピー
+        </button>
+        <button
+          type="button"
+          title="カーソルの行から、コピーした行で上書きします"
+          disabled={rowClip.length === 0}
+          onClick={() => pasteRows("over")}
+        >
+          📋 上書貼付
+        </button>
+        <button
+          type="button"
+          title="カーソルの行の上へ、コピーした行を挿入します"
+          disabled={rowClip.length === 0}
+          onClick={() => pasteRows("insert")}
+        >
+          📋 挿入貼付
+        </button>
+        <button
+          type="button"
+          title="最終行の下へ、コピーした行を足します（カーソル位置に関係なし）"
+          disabled={rowClip.length === 0}
+          onClick={() => pasteRows("append")}
+        >
+          📋 追加貼付
         </button>
         <button type="button" onClick={() => void save()}>
           💾 保存
@@ -425,7 +703,25 @@ export default function TransferSheetPage({
         </div>
       )}
 
-      <table className="grid transfer" ref={tableRef}>
+      <table
+        className="grid transfer"
+        data-nav-shared
+        ref={tableRef}
+        onCopy={(event) => {
+          const text = copyCells();
+          // 1マスだけのときは今までどおりの文字のコピー
+          if (!text.includes("\t") && !text.includes("\n")) return;
+          event.preventDefault();
+          event.clipboardData.setData("text/plain", text);
+        }}
+        onPaste={(event) => {
+          const text = event.clipboardData.getData("text");
+          // 1マス分の文字は今までどおりその欄へ貼る
+          if (!text.includes("\t") && !text.includes("\n")) return;
+          event.preventDefault();
+          pasteCells(text);
+        }}
+      >
         <thead>
           <tr>
             <th className="no">No</th>
@@ -436,8 +732,14 @@ export default function TransferSheetPage({
             <th className="room">部位Ⅲ</th>
             <th className="subject">科目ID</th>
             <th className="material">仕上区分</th>
-            <th className="no" title="上段に部位ID、下段に明細ID">
-              部位ID／明細ID
+            <th className="no" title="部位マスターの番号">
+              部位ID
+            </th>
+            <th
+              className="no"
+              title="明細番号。打つと名称・摘要・単位・区分を呼び出します（この工事のマスター→無ければ基本マスター）"
+            >
+              明細ID
             </th>
             <th className="name">部位名／名称</th>
             <th>摘要</th>
@@ -457,33 +759,132 @@ export default function TransferSheetPage({
         </thead>
         {rows.map((row, index) => {
           const shown = inherited[index];
-          const isSelected = index === selected;
+          const effectiveSubjectId = row.subjectId ?? shown.subjectId;
+          const isSelected = index >= selectionStart && index <= selectionEnd;
           return (
             <tbody
               key={row.id ?? `new-${index}`}
               className={isSelected ? "row selected" : "row"}
-              onClick={() => setSelected(index)}
+              onClick={(event) => {
+                if (event.shiftKey) {
+                  setSelectedEnd(index);
+                  return;
+                }
+                setSelected(index);
+                setSelectedEnd(index);
+              }}
             >
               <tr className="detail-upper">
                 <td className="no" rowSpan={2}>
-                  {index + 1}
+                  <span className="no-cell">
+                    <span className="row-no">{index + 1}</span>
+                    <span className="row-move">
+                      <button
+                        type="button"
+                        title="この行の上へ空行を挿入"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          history.edit((current) =>
+                            insertTransferRow(current, index),
+                          );
+                          setSelected(index);
+                          setSelectedEnd(index);
+                          const pos = { row: index, line: 0, col: 0 };
+                          setCell(pos);
+                          setCellEnd(pos);
+                        }}
+                      >
+                        ＋
+                      </button>
+                      <button
+                        type="button"
+                        title="この行を1つ上へ"
+                        disabled={index === 0}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const to = index - 1;
+                          history.edit((current) =>
+                            moveTransferRow(current, index, -1),
+                          );
+                          setSelected(to);
+                          setSelectedEnd(to);
+                          const pos = { row: to, line: 0, col: 0 };
+                          setCell(pos);
+                          setCellEnd(pos);
+                        }}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        title="この行を1つ下へ"
+                        disabled={index === rows.length - 1}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const to = index + 1;
+                          history.edit((current) =>
+                            moveTransferRow(current, index, 1),
+                          );
+                          setSelected(to);
+                          setSelectedEnd(to);
+                          const pos = { row: to, line: 0, col: 0 };
+                          setCell(pos);
+                          setCellEnd(pos);
+                        }}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="row-delete"
+                        title="この行を削除"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          history.edit((current) =>
+                            removeTransferRow(current, index),
+                          );
+                          const nextSelected =
+                            index === selected
+                              ? Math.max(0, Math.min(index, rows.length - 2))
+                              : index < selected
+                                ? selected - 1
+                                : selected;
+                          setSelected(nextSelected);
+                          setSelectedEnd(nextSelected);
+                          const pos = {
+                            row: nextSelected,
+                            line: 0,
+                            col: 0,
+                          };
+                          setCell(pos);
+                          setCellEnd(pos);
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  </span>
                 </td>
                 <td rowSpan={2}>
-                  <input
-                    lang="ja"
+                  <PickInput
+                    entries={part1Entries}
+                    japanese
+                    commitOnBlur
                     value={row.part1}
                     placeholder={shown.part1}
-                    title="空欄のときは入力のある上の行を引き継ぎます"
-                    onChange={(e) => update(index, { part1: e.target.value })}
+                    title="文字を入れるか、部位別入力表の部位Ⅰから選びます。空欄のときは入力のある上の行を引き継ぎます"
+                    onCommit={(text) => update(index, { part1: text })}
                   />
                 </td>
                 <td rowSpan={2}>
-                  <input
-                    lang="ja"
+                  <PickInput
+                    entries={part2Entries}
+                    japanese
+                    commitOnBlur
                     value={row.part2}
                     placeholder={shown.part2}
-                    title="空欄のときは入力のある上の行を引き継ぎます"
-                    onChange={(e) => update(index, { part2: e.target.value })}
+                    title="文字を入れるか、部位別入力表の部位Ⅱから選びます。空欄のときは入力のある上の行を引き継ぎます"
+                    onCommit={(text) => update(index, { part2: text })}
                   />
                 </td>
                 <td className="flag" rowSpan={2}>
@@ -551,38 +952,83 @@ export default function TransferSheetPage({
                     }
                   />
                 </td>
-                <td className="no">
-                  <input
+                <td
+                  className={`no ${cellClass(index, 0, 0)}`}
+                  rowSpan={2}
+                  {...cellCaptureProps(index, 0, 0)}
+                >
+                  <PickInput
+                    entries={pickupPartEntries}
                     className="num"
+                    halfWidth
+                    commitOnBlur
                     value={row.partId === null ? "" : String(row.partId)}
-                    onChange={(e) => {
-                      const text = e.target.value.trim();
-                      const parsed = Number.parseInt(text, 10);
-                      const id = Number.isNaN(parsed) ? null : parsed;
-                      const part = options.pickupParts.find(
-                        (item) => item.id === id,
+                    placeholder={
+                      shown.partId === null ? "" : String(shown.partId)
+                    }
+                    title="部位マスターから選べます。番号を打つと部位名がマスターの文字になります（空欄のときは上の行と同じ部位ID）"
+                    onFocus={cellProps(index, 0, 0).onFocus}
+                    onCommit={(text) => {
+                      const resolved = resolvePartNumberInput(
+                        options.pickupParts,
+                        text,
+                        row.partName,
                       );
                       update(index, {
-                        partId: id,
-                        partName: part ? part.name : row.partName,
+                        partId: resolved.partNumber,
+                        partName: resolved.partName,
                       });
                     }}
                   />
                 </td>
-                <td>
+                <td
+                  className={`no ${cellClass(index, 1, 1)}`}
+                  rowSpan={2}
+                  {...cellCaptureProps(index, 1, 1)}
+                >
+                  <PickInput
+                    entries={
+                      numberOptions.for === effectiveSubjectId
+                        ? numberEntries
+                        : []
+                    }
+                    className="num"
+                    popupColumns={DETAIL_PICK_COLUMNS}
+                    halfWidth
+                    commitOnBlur
+                    value={row.detailNumber?.toFixed(2) ?? ""}
+                    placeholder={shown.detailNumber?.toFixed(2) ?? ""}
+                    title="明細IDを打つ・選ぶと、名称・摘要・単位・区分をこの工事のマスター→無ければ基本マスターから呼び出します（空欄のときは上の行＋0.01）"
+                    onFocus={() => {
+                      cellProps(index, 1, 1).onFocus();
+                      void loadNumberOptions(effectiveSubjectId);
+                    }}
+                    onCommit={(text, picked) => {
+                      if (
+                        picked !== true &&
+                        text.trim() === (row.detailNumber?.toFixed(2) ?? "")
+                      )
+                        return;
+                      void applyDetailNumber(index, text);
+                    }}
+                  />
+                </td>
+                <td className={cellClass(index, 0, 2)}>
                   <input
                     lang="ja"
                     list="transfer-parts"
                     value={row.partName}
+                    {...cellProps(index, 0, 2)}
                     onChange={(e) =>
                       update(index, { partName: e.target.value })
                     }
                   />
                 </td>
-                <td>
+                <td className={cellClass(index, 0, 3)}>
                   <input
                     lang="ja"
                     value={row.descriptionUpper}
+                    {...cellProps(index, 0, 3)}
                     onChange={(e) =>
                       update(index, { descriptionUpper: e.target.value })
                     }
@@ -592,11 +1038,12 @@ export default function TransferSheetPage({
                 <td className="unit" />
                 <td className="num future" />
                 <td className="num future" />
-                <td>
+                <td className={cellClass(index, 0, 6)}>
                   <input
                     lang="ja"
                     value={row.remarks}
                     title="備考の上段"
+                    {...cellProps(index, 0, 6)}
                     onChange={(e) => update(index, { remarks: e.target.value })}
                   />
                 </td>
@@ -610,46 +1057,30 @@ export default function TransferSheetPage({
                 </td>
               </tr>
               <tr className="detail-lower">
-                <td className="no">
-                  <input
-                    className="num"
-                    key={`d-${index}-${row.detailNumber ?? ""}`}
-                    defaultValue={
-                      row.detailNumber === null
-                        ? ""
-                        : row.detailNumber.toFixed(2)
-                    }
-                    title="明細IDを入れると、その科目の明細マスターから名称・摘要・単位を呼び出します"
-                    onBlur={(e) =>
-                      void callDetailNumber(
-                        index,
-                        row.subjectId ?? shown.subjectId,
-                        e.target.value,
-                      )
-                    }
-                  />
-                </td>
-                <td>
+                <td className={cellClass(index, 1, 2)}>
                   <input
                     lang="ja"
                     value={row.name}
+                    {...cellProps(index, 1, 2)}
                     onChange={(e) => update(index, { name: e.target.value })}
                   />
                 </td>
-                <td>
+                <td className={cellClass(index, 1, 3)}>
                   <input
                     lang="ja"
                     value={row.descriptionLower}
+                    {...cellProps(index, 1, 3)}
                     onChange={(e) =>
                       update(index, { descriptionLower: e.target.value })
                     }
                   />
                 </td>
-                <td className="num">
+                <td className={`num ${cellClass(index, 1, 4)}`} data-nav-both>
                   <input
                     className="num"
                     key={`q-${index}-${formatQuantity(row.quantity)}`}
                     defaultValue={formatQuantity(row.quantity)}
+                    {...cellProps(index, 1, 4)}
                     onBlur={(e) => {
                       const parsed = parseQuantity(e.target.value);
                       if (parsed.error) {
@@ -660,10 +1091,11 @@ export default function TransferSheetPage({
                     }}
                   />
                 </td>
-                <td className="unit">
+                <td className={`unit ${cellClass(index, 1, 5)}`} data-nav-both>
                   <input
                     list="transfer-units"
                     value={row.unit}
+                    {...cellProps(index, 1, 5)}
                     onChange={(e) =>
                       update(index, {
                         unit: resolveMasterName(unitEntries, e.target.value),
@@ -673,11 +1105,12 @@ export default function TransferSheetPage({
                 </td>
                 <td className="num future" title="将来用（単価）" />
                 <td className="num future" title="将来用（金額）" />
-                <td>
+                <td className={cellClass(index, 1, 6)}>
                   <input
                     lang="ja"
                     value={row.remarksLower}
                     title="備考の下段"
+                    {...cellProps(index, 1, 6)}
                     onChange={(e) =>
                       update(index, { remarksLower: e.target.value })
                     }
@@ -690,7 +1123,9 @@ export default function TransferSheetPage({
       </table>
 
       <p className="hint">
-        Ａ〜Ｉ（部位Ⅰ〜部位Ⅲ・型枠・科目ID・仕上区分）は入力が無ければ入力のある上の行と同じ扱いです（薄い文字が引き継ぐ内容）。
+        Ａ〜Ｉ（部位Ⅰ〜部位Ⅲ・型枠・科目ID・仕上区分）と部位IDは入力が無ければ入力のある上の行と同じ扱い、明細IDは入力が無ければ上の行＋0.01です（薄い文字が引き継ぐ内容）。
+        部位IDと明細IDは別の列です（部位IDは上段、明細IDは下段の行としてエクセルの1セル）。部位IDを打つと部位名、明細IDを打つと名称・摘要・単位・区分をマスターから呼び出します（貼り付けでは呼び出しません）。
+        エクセルとのコピー・貼り付けは、部位ID・明細IDから備考までの1マスをエクセルの1セルとして扱います（上段・下段がそれぞれエクセルの1行）。カーソルのマスが左上になり、Shift+クリックで範囲を広げられます。
         明細は全て1明細入力で、セット明細は呼び出しません。単価・金額は将来用の空欄です。メモはどこにも連動しません。
         ここで入力したものは集計書兼工事マスターにのみ計上し、根拠集計には出しません。
       </p>

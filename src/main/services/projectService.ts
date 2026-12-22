@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, min, sql } from "drizzle-orm";
 import type { AppDatabase } from "../db";
 import {
   calcSheetEntries,
@@ -8,6 +8,7 @@ import {
   mProjectFields,
   projectEstimateRows,
   projectFieldValues,
+  projectFireproofSheets,
   projectFittings,
   projectFrameSheets,
   projectGeneralSheets,
@@ -27,7 +28,7 @@ import { copyBasicDetailsToProject } from "./detailService";
 import { copyBasicMastersToProject } from "./projectMasterService";
 
 /** 管理番号は連番で自動採番し、以後変更しない */
-function nextManagementNo(db: AppDatabase): string {
+export function nextManagementNo(db: AppDatabase): string {
   const rows = db
     .select({ managementNo: projects.managementNo })
     .from(projects)
@@ -43,12 +44,12 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function nextDisplayOrder(db: AppDatabase): number {
-  const rows = db
-    .select({ displayOrder: projects.displayOrder })
+function firstDisplayOrder(db: AppDatabase): number {
+  const minOrder = db
+    .select({ displayOrder: min(projects.displayOrder) })
     .from(projects)
-    .all();
-  return rows.reduce((acc, row) => Math.max(acc, row.displayOrder), 0) + 1;
+    .get()?.displayOrder;
+  return minOrder === null || minOrder === undefined ? 1 : minOrder - 1;
 }
 
 function listFieldValues(
@@ -96,6 +97,7 @@ function toSummary(
     designerName: row.designerName,
     note: row.note ?? "",
     displayOrder: row.displayOrder,
+    pinned: row.pinned !== 0,
     fieldValues: listFieldValues(db, row.id),
     marks: parseMarks(row.marks),
   };
@@ -136,7 +138,7 @@ export function createProject(db: AppDatabase, name: string): ProjectSummary {
         managementNo: nextManagementNo(db),
         projectDate: today(),
         name,
-        displayOrder: nextDisplayOrder(db),
+        displayOrder: firstDisplayOrder(db),
       })
       .run().lastInsertRowid,
   );
@@ -148,7 +150,7 @@ export function createProject(db: AppDatabase, name: string): ProjectSummary {
 }
 
 /** 軸組計算書に置いた部屋の参照（部位別入力表の行ID）をコピー先の行に付け替える */
-function remapLayout(
+export function remapLayout(
   layoutJson: string,
   rowIdMap: Map<number, number>,
 ): string {
@@ -202,7 +204,8 @@ export function copyProject(
           totalArea: source.totalArea,
           note: source.note,
           marks: source.marks,
-          displayOrder: nextDisplayOrder(db),
+          displayOrder: firstDisplayOrder(db),
+          pinned: source.pinned,
           sourceProjectId: sourceId,
         })
         .run().lastInsertRowid,
@@ -306,6 +309,17 @@ export function copyProject(
           .run();
       });
 
+    // 耐火被覆・塗装まわり（鉄骨リスト・階共通リスト・伏図・入力表）は工事に1つの行をまるごと複製する
+    tx.select()
+      .from(projectFireproofSheets)
+      .where(eq(projectFireproofSheets.projectId, sourceId))
+      .all()
+      .forEach(({ id: _id, projectId: _projectId, ...rest }) => {
+        tx.insert(projectFireproofSheets)
+          .values({ ...rest, projectId: newId })
+          .run();
+      });
+
     // 物件専用の明細マスターもコピー先へ複製する（複製元の基本マスターIDはそのまま引き継ぐ）
     tx.select()
       .from(mDetails)
@@ -388,6 +402,7 @@ export function saveProject(
         builderName: request.builderName,
         designerName: request.designerName,
         note: request.note,
+        pinned: request.pinned ? 1 : 0,
         marks: marksText(request.marks),
         updatedAt: new Date().toISOString(),
       })
