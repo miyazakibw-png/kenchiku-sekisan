@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>Computed number font scale fixture</title>
+    <style>
+      #explicit-line-height {
+        line-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="room-calc-sheet">
+      <table class="calc">
+        <tbody>
+          <tr id="calc-row">
+            <td id="calc-value" class="num">12.34</td>
+            <td id="input-cell" class="num">
+              <input id="calc-input" value="12.34" />
+            </td>
+            <th id="heading" class="num">見出し</th>
+          </tr>
+          <tr id="select-row">
+            <td id="select-cell" colspan="3">
+              <select id="calc-select">
+                <option>選択肢</option>
+              </select>
+            </td>
+          </tr>
+          <tr id="textarea-row">
+            <td colspan="3">
+              <textarea id="calc-textarea" rows="1">入力欄</textarea>
+            </td>
+          </tr>
+          <tr id="calc-subject-select-row">
+            <td colspan="3">
+              <div class="call-subject">
+                <span>工種科目</span>
+                <select id="calc-subject-select">
+                  <option>計算書</option>
+                </select>
+              </div>
+            </td>
+          </tr>
+          <tr id="explicit-line-row">
+            <td colspan="3">
+              <input id="explicit-line-height" value="入力欄" />
+            </td>
+          </tr>
+          <tr id="error-row">
+            <td id="error-value" class="num error">式に誤りがあります</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="estimate-page">
+      <table class="estimate">
+        <tbody>
+          <tr id="check-name-row">
+            <td class="check">
+              <div id="check-name" class="check-name calc-value">
+                チェック表の名称
+              </div>
+            </td>
+          </tr>
+          <tr id="negative-check-row">
+            <td
+              id="negative-check-quantity"
+              class="check number calc-value minus"
+            >
+              -1.00
+            </td>
+          </tr>
+          <tr id="estimate-select-row">
+            <td>
+              <select id="estimate-select">
+                <option>部位別入力表</option>
+              </select>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <table class="calc">
+      <tbody>
+        <tr>
+          <td id="print-media-value" class="num">12.34</td>
+          <td id="print-media-input-cell" class="num">
+            <input id="print-media-input" value="12.34" />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div style="position: absolute; left: -10000px; top: 0">
+      <div class="pit-list">
+        <select id="pit-select">
+          <option>ピット</option>
+        </select>
+      </div>
+      <div class="frame-sheet-page">
+        <div class="rooms lines-kind">
+          <table class="grid">
+            <tbody>
+              <tr>
+                <td>
+                  <select id="frame-select">
+                    <option>軸組</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="room-sheet-page">
+        <div class="edges">
+          <table class="grid">
+            <tbody>
+              <tr>
+                <td>
+                  <select id="room-select">
+                    <option>部屋</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="fireproof-drawing-body">
+        <div class="beam-inputs">
+          <select id="fireproof-select">
+            <option>耐火</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div
+      style="
+        position: absolute;
+        left: -10000px;
+        top: 0;
+        transform: scale(0.5);
+        transform-origin: top left;
+      "
+    >
+      <select id="transformed-select">
+        <option>縮尺された図の選択</option>
+      </select>
+    </div>
+    <div class="room-calc-print-page">
+      <div class="room-calc-sheet">
+        <table class="calc">
+          <tbody>
+            <tr>
+              <td id="print-value" class="num">12.34</td>
+            </tr>
+            <tr>
+              <td id="print-error" class="num error">式に誤りがあります</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div style="position: absolute; left: -10000px; top: 0; visibility: hidden">
+      <div class="app-bar">
+        <div class="display-zoom">
+          <select id="toolbar-select">
+            <option>表示倍率</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-page">
+        <table class="settings-table">
+          <tbody>
+            <tr id="settings-select-row">
+              <td>
+                <select id="settings-select">
+                  <option>設定</option>
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="modal assembly-editor">
+        <div class="modal-body">
+          <table class="grid">
+            <tbody>
+              <tr id="master-select-row">
+                <td class="subject">
+                  <select id="master-table-select">
+                    <option>仕上明細セット</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <input
+      id="popup-anchor"
+      style="position: fixed; left: 300px; top: 100px; width: 180px"
+    />
+    <ul id="popup-pick-list" class="pick-list" style="display: block">
+      <li>候補一</li>
+      <li>候補二</li>
+      <li>候補三</li>
+    </ul>
+    <div class="room-sheet-page">
+      <div id="popup-fittings" class="fittings popup">
+        <div class="section-bar">建具表</div>
+        <table class="grid">
+          <tbody>
+            <tr>
+              <td>AW1</td>
+              <td>1.00</td>
+            </tr>
+            <tr>
+              <td>AW2</td>
+              <td>1.20</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="popup-check-window" class="check-window">
+        <table class="grid">
+          <tbody>
+            <tr>
+              <td>確認</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div
+        id="popup-mini-drawing"
+        class="mini-drawing"
+        style="left: 200px; top: 200px"
+      >
+        <div class="mini-drawing-head">図</div>
+        <div id="popup-mini-body" class="mini-drawing-body">
+          <svg
+            id="popup-mini-svg"
+            viewBox="0 0 100 100"
+            width="100%"
+            height="100%"
+          >
+            <rect x="10" y="10" width="80" height="80" />
+          </svg>
+        </div>
+      </div>
+      <div id="popup-shape-overlay" class="shape-prompt-overlay">
+        <div id="popup-shape-prompt" class="shape-prompt">
+          <div class="body"><input value="1.00" /><button>OK</button></div>
+        </div>
+      </div>
+      <div id="popup-room-trace" class="room-trace-panel">
+        <svg id="popup-trace-svg" viewBox="0 0 400 300">
+          <rect x="0" y="0" width="400" height="300" fill="#f8fafc" />
+          <circle cx="200" cy="150" r="8" fill="#dc2626" />
+        </svg>
+      </div>
+    </div>
+    <div id="popup-ask-backdrop" class="ask-backdrop">
+      <div id="popup-ask-box" class="ask-box">確認の小窓</div>
+    </div>
+    <div id="popup-modal-backdrop" class="modal-backdrop">
+      <div id="popup-modal" class="modal">
+        <div class="modal-body">マスターの小窓</div>
+      </div>
+    </div>
+    <div id="popup-other-backdrop" class="other-project-backdrop">
+      <div id="popup-other-box" class="other-project-box">別工事の小窓</div>
+    </div>
+    <div id="popup-drawing-backdrop" class="drawing-source-backdrop">
+      <div id="popup-drawing-picker" class="drawing-source-picker">
+        図面の小窓
+      </div>
+    </div>
+    <div id="popup-sheet-copy-backdrop" class="sheet-copy-backdrop">
+      <div id="popup-sheet-copy-box" class="sheet-copy-box">計算書の小窓</div>
+    </div>
+    <div id="popup-paste-backdrop" class="paste-preview-backdrop">
+      <div id="popup-paste-preview" class="paste-preview">貼り付けの見本</div>
+    </div>
+    <div class="room-calc-sheet">
+      <div id="popup-call-window" class="call-window">
+        <div class="section-bar">計算書の呼び出し</div>
+        <div class="call-scroll">
+          <table class="calc">
+            <tbody>
+              <tr id="popup-calc-row">
+                <td class="num" id="popup-calc-value">12.34</td>
+                <td class="num">
+                  <input id="popup-calc-input" value="12.34" />
+                </td>
+                <td>
+                  <select id="popup-native-select">
+                    <option>候補</option>
+                    <option>別の候補</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div id="popup-create-window" class="call-window create-window">
+        📝 マスター作成
+      </div>
+    </div>
+    <div class="transfer-page">
+      <div id="popup-transfer-window" class="call-window">転記入力表</div>
+    </div>
+    <div class="furniture-page">
+      <div id="popup-furniture-settings" class="furniture-settings">
+        家具設定
+      </div>
+    </div>
+    <div class="aggregate-page">
+      <div id="popup-aggregate-window" class="aggregate-add-detail-window">
+        セットに明細を足す窓
+      </div>
+    </div>
+    <div class="pit-upper">
+      <div
+        id="popup-pit-parent"
+        class="pit-plan"
+        style="
+          position: fixed;
+          inset: auto;
+          left: 100px;
+          top: 100px;
+          right: auto;
+          bottom: auto;
+          width: 400px;
+          height: 300px;
+        "
+      >
+        <div id="popup-pit-beam" class="pit-beam-popup">
+          <div class="pit-sleeve-kinds-popup">スリーブ候補</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

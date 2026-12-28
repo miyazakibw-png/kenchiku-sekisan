@@ -1,5 +1,13 @@
 :root {
   --border: #d5d9e0;
+  /* 画面の罫線。設定（⚙️設定→画面の線）で変えられる
+     細い線＝表のマス目、太い線＝セット明細などまとまりの区切り */
+  --line-thin: 1px solid #999999;
+  --line-thick: 2px solid #94a3b8;
+  --line-thin-color: #999999;
+  --line-thick-color: #94a3b8;
+  --line-thin-width: 1px;
+  --line-thick-width: 2px;
   --surface: #f5f6f8;
   --hover: #e8ebf0;
   --selected: #e3f0ff;
@@ -11,6 +19,143 @@
 
 * {
   box-sizing: border-box;
+}
+
+input,
+select,
+textarea {
+  font-size: calc(13.3333px * var(--input-font-scale, 1));
+}
+
+:is(td, span, div):is(.num, .qty, .calc-value):not(.no-calc-scale):not(
+    :has(input, select, textarea)
+  ):not(
+    :is(
+      .calc-print-sheet *,
+      .calc-print-page *,
+      .aggregate-print-page *,
+      .room-calc-print-page *,
+      .summary-sheet-print *,
+      .summary-sheet-page *,
+      .furniture-print *
+    )
+  ) {
+  font-size: calc(1em * var(--input-font-scale, 1));
+}
+
+@media screen {
+  td select[data-match-input-height] {
+    height: var(--table-select-height) !important;
+  }
+
+  :where(:root.input-font-scaled) :where(input, textarea, select) {
+    height: var(--input-preserved-height, auto);
+    line-height: calc(
+      1em / var(--input-font-scale, 1) *
+        var(--input-ua-line-ratio, var(--input-line-ratio, 1.2))
+    );
+  }
+
+  :where(:root.input-font-scaled) :where(select) {
+    padding-top: max(
+      0px,
+      calc(
+        (
+          var(--table-select-height, var(--input-preserved-height, 1em)) - 1em
+        ) / 2 - 1px
+      )
+    ) !important;
+    padding-bottom: max(
+      0px,
+      calc(
+        (
+          var(--table-select-height, var(--input-preserved-height, 1em)) - 1em
+        ) / 2 - 1px
+      )
+    ) !important;
+    vertical-align: middle;
+  }
+
+  :where(:root.input-font-scaled) :where(tr) {
+    height: var(--input-preserved-row-height, auto);
+  }
+
+  :where(:root.input-font-scaled)
+    :where(input, textarea, .mark-label, .title-text) {
+    --input-inherited-line-height: calc(
+      1em / var(--input-font-scale, 1) * var(--input-line-ratio, 1.2)
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(
+      :is(td, span, div):is(.num, .qty, .calc-value):not(.no-calc-scale):not(
+          :has(input, select, textarea)
+        ):not(
+          :is(
+            .calc-print-sheet *,
+            .calc-print-page *,
+            .aggregate-print-page *,
+            .room-calc-print-page *,
+            .summary-sheet-print *,
+            .summary-sheet-page *,
+            .furniture-print *
+          )
+        )
+    ) {
+    line-height: var(
+      --input-preserved-line-height,
+      calc(1em / var(--input-font-scale, 1) * var(--input-line-ratio, 1.2))
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(
+      .check-name.calc-value:not(.no-calc-scale):not(
+          :has(input, select, textarea)
+        ):not(
+          :is(
+            .calc-print-sheet *,
+            .calc-print-page *,
+            .aggregate-print-page *,
+            .room-calc-print-page *,
+            .summary-sheet-print *,
+            .summary-sheet-page *,
+            .furniture-print *
+          )
+        )
+    ) {
+    line-height: var(
+      --input-preserved-line-height,
+      calc(
+        1em / var(--input-font-scale, 1) *
+          var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+      )
+    );
+  }
+
+  :where(:root.input-font-scaled)
+    :where(
+      td.num.error:not(.no-calc-scale):not(:has(input, select, textarea)):not(
+          :is(
+            .calc-print-sheet *,
+            .calc-print-page *,
+            .aggregate-print-page *,
+            .room-calc-print-page *,
+            .summary-sheet-print *,
+            .summary-sheet-page *,
+            .furniture-print *
+          )
+        )
+    ) {
+    line-height: var(
+      --input-preserved-line-height,
+      calc(
+        1em / var(--input-font-scale, 1) *
+          var(--input-cjk-line-ratio, var(--input-line-ratio, 1.2))
+      )
+    );
+  }
 }
 
 html,
@@ -63,7 +208,7 @@ body,
 .app-bar {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 180px 1fr auto 220px;
+  grid-template-columns: 180px 1fr auto auto 230px;
   align-items: center;
   background: #111827;
   color: #e5e7eb;
@@ -139,6 +284,21 @@ body,
   cursor: pointer;
 }
 
+/* 最上部の画面表示倍率 */
+.app-bar .display-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  color: #e5e7eb;
+  font-size: 12px;
+}
+
+.app-bar .display-zoom select {
+  font: inherit;
+  font-size: 12px;
+}
+
 /* 最上部右端の 印刷／PDF／エクセル */
 .print-bar {
   display: flex;
@@ -182,7 +342,8 @@ body,
 
 /* 操作ボタンの行と表の見出し行は、画面を下げても上に残す */
 .app-main .toolbar,
-.app-main .grid-toolbar {
+.app-main .grid-toolbar,
+.app-main .sticky-top {
   position: sticky;
   top: 0;
   z-index: 6;
@@ -229,6 +390,15 @@ body.print-a3-landscape .app {
 }
 
 @media print {
+  :root {
+    --input-font-scale: 1 !important;
+  }
+
+  /* 白黒PDFのとき：紙に出る範囲すべて（図面の下敷きも含む）をグレーにする */
+  body.pdf-mono .app {
+    filter: grayscale(1);
+  }
+
   html,
   body,
   #root {
@@ -405,4 +575,281 @@ body.print-a3-landscape .app {
   color: #fff;
   border: 1px solid var(--accent);
   border-radius: 3px;
+}
+
+@media screen {
+  :root[data-display-zoom-active="true"] .ask-backdrop,
+  :root[data-display-zoom-active="true"] .modal-backdrop,
+  :root[data-display-zoom-active="true"] .other-project-backdrop,
+  :root[data-display-zoom-active="true"] .drawing-source-backdrop,
+  :root[data-display-zoom-active="true"] .sheet-copy-backdrop,
+  :root[data-display-zoom-active="true"] .paste-preview-backdrop,
+  :root[data-display-zoom-active="true"] .shape-prompt-overlay,
+  :root[data-display-zoom-active="true"] .fittings.popup,
+  :root[data-display-zoom-active="true"] .check-window,
+  :root[data-display-zoom-active="true"] .mini-drawing,
+  :root[data-display-zoom-active="true"] .room-trace-panel,
+  :root[data-display-zoom-active="true"] .call-window,
+  :root[data-display-zoom-active="true"] .aggregate-add-detail-window,
+  :root[data-display-zoom-active="true"] .pit-beam-popup,
+  :root[data-display-zoom-active="true"] .furniture-settings,
+  :root[data-display-zoom-active="true"] .pick-list {
+    zoom: var(--display-zoom-inverse, 1);
+  }
+
+  :root[data-display-zoom-active="true"] .ask-backdrop,
+  :root[data-display-zoom-active="true"] .modal-backdrop,
+  :root[data-display-zoom-active="true"] .other-project-backdrop,
+  :root[data-display-zoom-active="true"] .drawing-source-backdrop,
+  :root[data-display-zoom-active="true"] .sheet-copy-backdrop,
+  :root[data-display-zoom-active="true"] .paste-preview-backdrop,
+  :root[data-display-zoom-active="true"] .shape-prompt-overlay {
+    width: var(
+      --display-zoom-viewport-width,
+      calc(100vw * var(--display-zoom-factor, 1))
+    );
+    height: var(
+      --display-zoom-viewport-height,
+      calc(100vh * var(--display-zoom-factor, 1))
+    );
+  }
+
+  :root[data-display-zoom-active="true"] .ask-box {
+    min-width: min(
+      320px,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-width: min(
+      640px,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-height: calc(var(--display-zoom-viewport-height, 100vh) - 32px);
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .modal-backdrop .modal,
+  :root[data-display-zoom-active="true"] .project-page .modal {
+    max-height: calc(88vh * var(--display-zoom-factor, 1));
+    max-width: min(94%, calc(var(--display-zoom-viewport-width, 100vw) - 32px));
+    min-width: min(
+      480px,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .modal.confirm {
+    min-width: min(
+      360px,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-width: min(
+      520px,
+      94%,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+  }
+
+  :root[data-display-zoom-active="true"] .other-project-box {
+    width: min(
+      920px,
+      92%,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-height: calc(84vh * var(--display-zoom-factor, 1));
+  }
+
+  :root[data-display-zoom-active="true"] .drawing-source-picker {
+    width: min(
+      640px,
+      92%,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-height: calc(84vh * var(--display-zoom-factor, 1));
+  }
+
+  :root[data-display-zoom-active="true"] .sheet-copy-box {
+    width: min(
+      480px,
+      92%,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-height: calc(70vh * var(--display-zoom-factor, 1));
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .paste-preview {
+    width: min(
+      900px,
+      90%,
+      calc(var(--display-zoom-viewport-width, 100vw) - 32px)
+    );
+    max-height: calc(80vh * var(--display-zoom-factor, 1));
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .shape-prompt {
+    top: calc(120px * var(--display-zoom-factor, 1));
+    max-width: calc(var(--display-zoom-viewport-width, 100vw) - 32px);
+    max-height: calc(
+      var(--display-zoom-viewport-height, 100vh) - 120px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .room-trace-panel {
+    inset: auto;
+    top: calc(24px * var(--display-zoom-factor, 1));
+    left: calc(24px * var(--display-zoom-factor, 1));
+    right: auto;
+    bottom: auto;
+    width: calc(var(--display-zoom-viewport-width, 100vw) - 48px);
+    height: calc(var(--display-zoom-viewport-height, 100vh) - 48px);
+  }
+
+  :root[data-display-zoom-active="true"] .fittings.popup {
+    top: calc(72px * var(--display-zoom-factor, 1));
+    right: calc(24px * var(--display-zoom-factor, 1));
+    max-width: calc(
+      var(--display-zoom-viewport-width, 100vw) - 24px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+    max-height: calc(70vh * var(--display-zoom-factor, 1));
+  }
+
+  :root[data-display-zoom-active="true"] .check-window {
+    right: calc(24px * var(--display-zoom-factor, 1));
+    bottom: calc(24px * var(--display-zoom-factor, 1));
+    max-width: calc(var(--display-zoom-viewport-width, 100vw) - 48px);
+    max-height: calc(var(--display-zoom-viewport-height, 100vh) - 48px);
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .mini-drawing {
+    max-width: calc(var(--display-zoom-viewport-width, 100vw) - 16px);
+    max-height: calc(
+      var(--display-zoom-viewport-height, 100vh) - 90px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+    min-width: min(
+      200px,
+      calc(var(--display-zoom-viewport-width, 100vw) - 16px)
+    );
+    min-height: min(
+      140px,
+      calc(var(--display-zoom-viewport-height, 100vh) - 16px)
+    );
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .call-window {
+    top: calc(90px * var(--display-zoom-factor, 1));
+    right: calc(24px * var(--display-zoom-factor, 1));
+    max-width: calc(
+      var(--display-zoom-viewport-width, 100vw) - 24px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+    max-height: calc(var(--display-zoom-viewport-height, 100vh) - 16px);
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .room-calc-sheet .call-window {
+    top: calc(90px * var(--display-zoom-factor, 1));
+    right: calc(24px * var(--display-zoom-factor, 1));
+    height: calc(62vh * var(--display-zoom-factor, 1));
+    max-width: calc(
+      var(--display-zoom-viewport-width, 100vw) - 24px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+    max-height: calc(var(--display-zoom-viewport-height, 100vh) - 16px);
+    min-width: min(
+      420px,
+      calc(
+        var(--display-zoom-viewport-width, 100vw) - 24px *
+          var(--display-zoom-factor, 1) - 16px
+      )
+    );
+    min-height: min(
+      220px,
+      calc(var(--display-zoom-viewport-height, 100vh) - 16px)
+    );
+  }
+
+  :root[data-display-zoom-active="true"]
+    .room-calc-sheet
+    .call-window.create-window {
+    top: calc(90px * var(--display-zoom-factor, 1));
+    left: calc(24px * var(--display-zoom-factor, 1));
+    right: auto;
+    width: min(
+      420px,
+      calc(
+        var(--display-zoom-viewport-width, 100vw) - 24px *
+          var(--display-zoom-factor, 1) - 16px
+      )
+    );
+    min-width: min(
+      420px,
+      calc(
+        var(--display-zoom-viewport-width, 100vw) - 24px *
+          var(--display-zoom-factor, 1) - 16px
+      )
+    );
+    height: auto;
+    max-height: calc(var(--display-zoom-viewport-height, 100vh) - 16px);
+  }
+
+  :root[data-display-zoom-active="true"] .transfer-page .call-window {
+    top: calc(90px * var(--display-zoom-factor, 1));
+    right: calc(24px * var(--display-zoom-factor, 1));
+    width: min(
+      420px,
+      calc(
+        var(--display-zoom-viewport-width, 100vw) - 24px *
+          var(--display-zoom-factor, 1) - 16px
+      )
+    );
+    min-width: min(
+      420px,
+      calc(
+        var(--display-zoom-viewport-width, 100vw) - 24px *
+          var(--display-zoom-factor, 1) - 16px
+      )
+    );
+    max-height: calc(70vh * var(--display-zoom-factor, 1));
+  }
+
+  :root[data-display-zoom-active="true"] .furniture-page .furniture-settings {
+    top: calc(90px * var(--display-zoom-factor, 1));
+    right: calc(24px * var(--display-zoom-factor, 1));
+    max-width: calc(
+      var(--display-zoom-viewport-width, 100vw) - 24px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+    max-height: calc(
+      var(--display-zoom-viewport-height, 100vh) - 90px *
+        var(--display-zoom-factor, 1) - 16px
+    );
+  }
+
+  :root[data-display-zoom-active="true"] .aggregate-add-detail-window {
+    top: calc(90px * var(--display-zoom-factor, 1));
+    right: calc(12px * var(--display-zoom-factor, 1));
+    width: min(1000px, calc(var(--display-zoom-viewport-width, 100vw) - 24px));
+    max-height: calc(70vh * var(--display-zoom-factor, 1));
+  }
+
+  :root[data-display-zoom-active="true"] .pit-beam-popup {
+    top: calc(30px * var(--display-zoom-factor, 1));
+    right: calc(10px * var(--display-zoom-factor, 1));
+    max-width: calc(var(--display-zoom-viewport-width, 100vw) - 16px);
+    max-height: calc(var(--display-zoom-viewport-height, 100vh) - 16px);
+    overflow: auto;
+  }
+
+  :root[data-display-zoom-active="true"] .pick-list {
+    max-width: calc(var(--display-zoom-viewport-width, 100vw) - 8px);
+    overflow-x: auto;
+  }
 }

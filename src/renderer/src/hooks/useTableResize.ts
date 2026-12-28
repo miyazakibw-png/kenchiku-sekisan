@@ -104,9 +104,25 @@ function headerCells(table: HTMLTableElement): HTMLTableCellElement[] {
  */
 export function useTableResize(
   storageKey: string,
+  getMinimumWidth?: (table: HTMLTableElement, index: number) => number,
 ): (table: HTMLTableElement | null) => void {
   const tableRef = useRef<HTMLTableElement | null>(null);
   const widthsRef = useRef<Record<number, number>>({});
+  const minimumWidthsRef = useRef<Record<number, number>>({});
+
+  const refreshMinimumWidths = useCallback(() => {
+    const table = tableRef.current;
+    if (!table) return;
+    const minimums: Record<number, number> = {};
+    if (getMinimumWidth) {
+      headerCells(table).forEach((_, index) => {
+        const width = getMinimumWidth(table, index);
+        if (Number.isFinite(width) && width > MIN_WIDTH)
+          minimums[index] = width;
+      });
+    }
+    minimumWidthsRef.current = minimums;
+  }, [getMinimumWidth]);
 
   /**
    * 列幅を固定にする。いまの見た目の幅をそのまま列に持たせてから固定にするので、
@@ -139,14 +155,23 @@ export function useTableResize(
       const stored = widthsRef.current[index];
       // 見出しに幅を書いてある表（比較表など）は、その幅を初期値として使う
       const declared = Number.parseFloat(cells[index]?.style.width ?? "");
+      const minimum = Math.max(
+        MIN_WIDTH,
+        minimumWidthsRef.current[index] ?? MIN_WIDTH,
+      );
       if (stored !== undefined) {
-        col.style.width = `${Math.max(MIN_WIDTH, stored)}px`;
+        col.style.width = `${Math.max(minimum, stored)}px`;
       } else if (Number.isFinite(declared)) {
-        col.style.width = `${Math.max(MIN_WIDTH, declared)}px`;
+        col.style.width = `${Math.max(minimum, declared)}px`;
       } else if (col.style.width === "") {
-        col.style.width = `${Math.max(MIN_WIDTH, measured[index] ?? MIN_WIDTH)}px`;
+        col.style.width = `${Math.max(minimum, measured[index] ?? MIN_WIDTH)}px`;
+      } else if (
+        minimum > MIN_WIDTH &&
+        Number.parseFloat(col.style.width) < minimum
+      ) {
+        col.style.width = `${minimum}px`;
       }
-      total += Math.max(MIN_WIDTH, Number.parseFloat(col.style.width) || 0);
+      total += Math.max(minimum, Number.parseFloat(col.style.width) || 0);
     });
     table.style.tableLayout = "fixed";
     // 表全体の幅を列幅の合計にする。こうしないと、狭めた分が他の列へ配られてしまう
@@ -201,10 +226,30 @@ export function useTableResize(
   }, [apply, storageKey]);
 
   useEffect(() => {
+    if (!getMinimumWidth) return undefined;
+    const update = (): void => {
+      refreshMinimumWidths();
+      apply();
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
+    const screen = window.matchMedia("screen");
+    screen.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      screen.removeEventListener("change", update);
+    };
+  }, [apply, getMinimumWidth, refreshMinimumWidths]);
+
+  useEffect(() => {
     widthsRef.current = readTableWidths(storageKey);
+    refreshMinimumWidths();
     attachHandles();
     apply();
-  }, [apply, attachHandles, storageKey]);
+  }, [apply, attachHandles, refreshMinimumWidths, storageKey]);
 
   // 行や列が増減しても、つまみと幅を付け直す
   useEffect(() => {
@@ -212,20 +257,22 @@ export function useTableResize(
     if (!table) return undefined;
     const observer = new MutationObserver(() => {
       attachHandles();
+      refreshMinimumWidths();
       apply();
     });
     observer.observe(table, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [apply, attachHandles]);
+  }, [apply, attachHandles, refreshMinimumWidths]);
 
   return useCallback(
     (table: HTMLTableElement | null) => {
       tableRef.current = table;
       if (!table) return;
       widthsRef.current = readTableWidths(storageKey);
+      refreshMinimumWidths();
       attachHandles();
       apply();
     },
-    [apply, attachHandles, storageKey],
+    [apply, attachHandles, refreshMinimumWidths, storageKey],
   );
 }

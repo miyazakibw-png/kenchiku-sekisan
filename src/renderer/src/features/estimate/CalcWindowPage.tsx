@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MasterOptions } from "@shared/types";
 import type { CalcFocus, CalcWindowState } from "@shared/calcWindow";
 import type { CalcSet } from "../../../../core/room/calcSheet";
+import { useZoomScreen } from "../../hooks/useDisplayZoom";
 import RoomCalcSheet from "./RoomCalcSheet";
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
  * 表示する内容は元の画面から受け取り、入力した内容はそのつど元の画面へ返す。
  */
 export default function CalcWindowPage({ parentId }: Props): JSX.Element {
+  useZoomScreen("calcWindow");
   const [state, setState] = useState<CalcWindowState | null>(null);
   const [options, setOptions] = useState<MasterOptions | null>(null);
   const [focus, setFocus] = useState<CalcFocus | null>(null);
@@ -92,6 +94,7 @@ export default function CalcWindowPage({ parentId }: Props): JSX.Element {
         variables={state.variables}
         options={options}
         projectId={state.projectId}
+        roomPartName={state.roomPartName}
         focus={focus}
         onFocus={onFocus}
         result={state.result}

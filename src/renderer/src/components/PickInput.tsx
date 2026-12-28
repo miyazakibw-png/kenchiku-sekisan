@@ -1,11 +1,30 @@
-import { useRef, useState } from "react";
+import {
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
+import { writeClipboard } from "../features/grid/writeClipboard";
+import { getDisplayZoomFactor } from "../hooks/useDisplayZoom";
+import { calculatePickListBox } from "./pickListSize";
 import "./PickInput.css";
+
+export interface PickCell {
+  upper: string;
+  lower?: string;
+}
 
 /** 候補一覧に出す1行（value＝欄に入る文字、label＝一覧に見せる文字） */
 export interface PickEntry {
   value: string;
   label: string;
+  cells?: PickCell[];
+}
+
+export interface PickColumn {
+  label: string;
+  width: number;
+  className?: string;
 }
 
 /**
@@ -26,8 +45,17 @@ export function PickInput({
   row,
   col,
   commitOnBlur = false,
+  clearOnEnter = false,
+  copyValue = false,
+  popupBesideInput = false,
+  popupSide = "bottom",
+  popupAnchorCol,
+  popupHeightScale = 1,
+  popupColumns,
+  dataAttrs,
   onCommit,
   onFocus,
+  onKeyDown,
 }: {
   value: string;
   listId?: string;
@@ -43,8 +71,25 @@ export function PickInput({
   row?: number;
   col?: number;
   commitOnBlur?: boolean;
-  onCommit: (text: string) => void;
+  /** Enterを押したあと、打った文字を欄から消す（続けて次を打つ欄に使う） */
+  clearOnEnter?: boolean;
+  copyValue?: boolean;
+  /** 下に出す候補一覧を、入力欄のすぐ右から出す（打った文字を隠さない） */
+  popupBesideInput?: boolean;
+  /** 候補一覧を出す向き（right＝入力欄の右側。右に入らなければ左側） */
+  popupSide?: "bottom" | "right";
+  /** 右側の候補一覧を揃える列番号 */
+  popupAnchorCol?: number;
+  /** 候補一覧の基本の高さに掛ける倍率 */
+  popupHeightScale?: number;
+  /** 候補一覧を列で表示するときの設定 */
+  popupColumns?: PickColumn[];
+  /** inputへ付けるdata-*属性（表のキー移動の目印に使う） */
+  dataAttrs?: Record<string, string>;
+  /** picked＝一覧の行をクリックして選んだとき（同じ値でも呼び直したいときに使う） */
+  onCommit: (text: string, picked?: boolean) => void;
   onFocus?: () => void;
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
 }): JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [box, setBox] = useState<{
@@ -57,18 +102,50 @@ export function PickInput({
 
   const openList = (): void => {
     if (!entries || !ref.current) return;
+    const zoomFactor = getDisplayZoomFactor();
+    const viewportWidth =
+      zoomFactor === 1
+        ? window.innerWidth
+        : document.documentElement.clientWidth * zoomFactor;
+    const viewportHeight =
+      zoomFactor === 1
+        ? window.innerHeight
+        : document.documentElement.clientHeight * zoomFactor;
     const rect = ref.current.getBoundingClientRect();
-    // 画面の下に入りきらないときは欄の上に出す（一覧の中はスクロールできる）
-    const below = window.innerHeight - rect.bottom - 8;
-    const above = rect.top - 8;
-    const up = below < 160 && above > below;
-    const height = Math.min(320, up ? above : below);
-    setBox({
-      left: Math.min(rect.left, window.innerWidth - 240),
-      top: up ? rect.top - height : rect.bottom,
-      width: Math.max(rect.width, 220),
-      height,
+    const desiredWidth = popupColumns
+      ? Math.max(
+          rect.width,
+          popupColumns.reduce((sum, column) => sum + column.width, 0) + 6,
+        )
+      : Math.max(rect.width, 220);
+    let popupAnchorRight: number | undefined;
+    if (popupSide === "right" && popupAnchorCol !== undefined) {
+      const anchorInput = ref.current
+        .closest("tr")
+        ?.querySelector<HTMLInputElement>(
+          `input[data-col="${popupAnchorCol}"]`,
+        );
+      const anchorCell = anchorInput?.closest("td");
+      if (anchorCell instanceof HTMLElement) {
+        popupAnchorRight = anchorCell.getBoundingClientRect().right;
+      }
+    }
+    const cell = ref.current.closest("td");
+    const next = cell?.nextElementSibling;
+    const box = calculatePickListBox({
+      rect,
+      zoomFactor,
+      viewportWidth,
+      viewportHeight,
+      desiredWidth,
+      popupHeightScale,
+      popupColumns: popupColumns !== undefined,
+      popupBesideInput,
+      nextColumnWidth: next instanceof HTMLElement ? next.offsetWidth : 0,
+      ...(popupSide === "right" ? { popupSide } : {}),
+      ...(popupAnchorRight === undefined ? {} : { popupAnchorRight }),
     });
+    setBox(box);
   };
 
   const typed = editing ?? "";
@@ -79,10 +156,10 @@ export function PickInput({
       entry.label.includes(typed.trim()),
   );
 
-  const commit = (text: string): void => {
-    setEditing(null);
+  const commit = (text: string, picked = false): void => {
+    setEditing(copyValue && picked ? "" : null);
     setBox(null);
-    onCommit(text);
+    onCommit(text, picked);
   };
 
   return (
@@ -95,6 +172,7 @@ export function PickInput({
         list={entries ? undefined : listId}
         data-row={row}
         data-col={col}
+        {...dataAttrs}
         value={editing ?? value}
         placeholder={editing !== null && value !== "" ? value : placeholder}
         title={title}
@@ -109,14 +187,33 @@ export function PickInput({
           if (!commitOnBlur) onCommit(e.target.value);
         }}
         onKeyDown={(e) => {
+          if (
+            copyValue &&
+            e.ctrlKey &&
+            !e.shiftKey &&
+            !e.altKey &&
+            e.key.toLowerCase() === "c" &&
+            editing === "" &&
+            value !== "" &&
+            e.currentTarget.selectionStart === e.currentTarget.selectionEnd
+          ) {
+            e.preventDefault();
+            setBox(null);
+            writeClipboard(value);
+            return;
+          }
           if (e.key === "Escape") {
             setBox(null);
             return;
           }
           // 空のときに Delete・BackSpace を押すと、入っている値を消します
-          if (e.key !== "Delete" && e.key !== "Backspace") return;
-          if ((editing ?? value) !== "") return;
-          onCommit("");
+          if (
+            (e.key === "Delete" || e.key === "Backspace") &&
+            (editing ?? value) === ""
+          )
+            onCommit("");
+          onKeyDown?.(e);
+          if (clearOnEnter && e.key === "Enter") setEditing("");
         }}
         onBlur={() => {
           const text = editing;
@@ -133,31 +230,92 @@ export function PickInput({
         shown.length > 0 &&
         // 表の固定した列・行の上に出すため、画面（body）の一番上へ置く
         createPortal(
-          <ul
-            className="pick-list"
-            style={{
-              left: box.left,
-              top: box.top,
-              width: box.width,
-              maxHeight: box.height,
-            }}
-          >
-            {shown.map((entry, index) => (
-              <li key={`${entry.value}-${index}`}>
-                <button
-                  type="button"
-                  // クリックで欄から離れる前に選べるよう mousedown で決める
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    commit(entry.value);
-                  }}
-                >
-                  <span className="key">{entry.value}</span>
-                  <span className="label">{entry.label}</span>
-                </button>
-              </li>
-            ))}
-          </ul>,
+          popupColumns ? (
+            <div
+              className="pick-list pick-table"
+              style={{
+                left: box.left,
+                top: box.top,
+                width: box.width,
+                maxHeight: box.height,
+              }}
+            >
+              <table>
+                <colgroup>
+                  {popupColumns.map((column, index) => (
+                    <col
+                      key={`${column.label}-${index}`}
+                      style={{ width: column.width }}
+                    />
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr>
+                    {popupColumns.map((column, index) => (
+                      <th
+                        className={column.className}
+                        key={`${column.label}-${index}`}
+                      >
+                        {column.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((entry, index) => (
+                    <tr
+                      key={`${entry.value}-${index}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        commit(entry.value, true);
+                      }}
+                    >
+                      {popupColumns.map((column, columnIndex) => {
+                        const cell = entry.cells?.[columnIndex];
+                        return (
+                          <td
+                            className={column.className}
+                            key={`${column.label}-${columnIndex}`}
+                          >
+                            <div className="upper">{cell?.upper ?? ""}</div>
+                            {cell?.lower !== undefined && (
+                              <div className="lower">{cell.lower}</div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <ul
+              className="pick-list"
+              style={{
+                left: box.left,
+                top: box.top,
+                width: box.width,
+                maxHeight: box.height,
+              }}
+            >
+              {shown.map((entry, index) => (
+                <li key={`${entry.value}-${index}`}>
+                  <button
+                    type="button"
+                    // クリックで欄から離れる前に選べるよう mousedown で決める
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      commit(entry.value, true);
+                    }}
+                  >
+                    <span className="key">{entry.value}</span>
+                    <span className="label">{entry.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ),
           document.body,
         )}
     </>
