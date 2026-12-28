@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Detail } from "@shared/types";
 import {
   chooseAddDetail,
+  findProjectDetailForPick,
   type AddDetailFormState,
   type PickedAddDetail,
 } from "../../src/renderer/src/features/aggregate/addDetailChoice";
@@ -87,5 +88,65 @@ describe("chooseAddDetail", () => {
         9,
       ),
     ).toEqual({ kind: "existing", detailId: projectDetail.id });
+  });
+});
+
+const masterPicked: Detail = {
+  ...projectDetail,
+  estimateDisplay: "ﾄﾞｳﾌﾞﾁ",
+};
+
+describe("findProjectDetailForPick", () => {
+  it("returns a matching active project detail", () => {
+    expect(findProjectDetailForPick(masterPicked, [masterPicked], 9)).toEqual(
+      masterPicked,
+    );
+  });
+
+  it("does not return a fallback row with ID zero", () => {
+    const fallback: Detail = {
+      ...masterPicked,
+      id: 0,
+      scope: "basic",
+      projectId: null,
+    };
+    expect(findProjectDetailForPick(fallback, [], 9)).toBeNull();
+  });
+
+  it("does not return a same-ID row with different content", () => {
+    expect(
+      findProjectDetailForPick(
+        masterPicked,
+        [{ ...masterPicked, name: "別の名称" }],
+        9,
+      ),
+    ).toBeNull();
+  });
+
+  it("does not return a row from another project or the basic master", () => {
+    expect(
+      findProjectDetailForPick(
+        masterPicked,
+        [{ ...masterPicked, projectId: 10 }],
+        9,
+      ),
+    ).toBeNull();
+    expect(
+      findProjectDetailForPick(
+        masterPicked,
+        [{ ...masterPicked, scope: "basic", projectId: null }],
+        9,
+      ),
+    ).toBeNull();
+  });
+
+  it("does not return an inactive project detail", () => {
+    expect(
+      findProjectDetailForPick(
+        masterPicked,
+        [{ ...masterPicked, isActive: false }],
+        9,
+      ),
+    ).toBeNull();
   });
 });

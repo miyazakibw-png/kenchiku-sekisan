@@ -52,3 +52,33 @@ export function chooseAddDetail(
 
   return { kind: "existing", detailId: picked.detail.id };
 }
+
+const masterPickFields = [
+  "subjectId",
+  "detailNumber",
+  "materialCategory",
+  "name",
+  "descriptionUpper",
+  "descriptionLower",
+  "unit",
+  "remarksUpper",
+  "remarksLower",
+  "estimateDisplay",
+] as const satisfies readonly (keyof Detail)[];
+
+export function findProjectDetailForPick(
+  picked: Detail,
+  projectDetails: Detail[],
+  projectId: number,
+): Detail | null {
+  return (
+    projectDetails.find(
+      (detail) =>
+        detail.id === picked.id &&
+        detail.scope === "project" &&
+        detail.projectId === projectId &&
+        detail.isActive &&
+        masterPickFields.every((field) => detail[field] === picked[field]),
+    ) ?? null
+  );
+}

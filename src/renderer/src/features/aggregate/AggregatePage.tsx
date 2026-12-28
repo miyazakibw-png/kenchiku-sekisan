@@ -35,6 +35,7 @@ import { resolveMasterName } from "@shared/masters";
 import { ask } from "../common/askDialog";
 import PickInput, { type PickEntry } from "../../components/PickInput";
 import { DETAIL_PICK_COLUMNS } from "../estimate/detailPickColumns";
+import { assemblyBandColor } from "../estimate/bannerColors";
 import { useColumnWidths } from "../../hooks/useColumnWidths";
 import { focusCell } from "../grid/focusCell";
 import { useSaveOnLeave } from "../../hooks/useSaveOnLeave";
@@ -43,6 +44,7 @@ import { sourceLabelOf } from "./aggregateRows";
 import { resolvePartNumberInput } from "../estimate/partNumberInput";
 import {
   chooseAddDetail,
+  findProjectDetailForPick,
   type AddDetailFormState,
   type PickedAddDetail,
 } from "./addDetailChoice";
@@ -250,6 +252,18 @@ export default function AggregatePage({
   );
   const [addDetailPickerOpen, setAddDetailPickerOpen] = useState(false);
   const [addDetailForm, setAddDetailForm] = useState(EMPTY_ADD_SET_DETAIL_FORM);
+  const [addDetailMasterOpen, setAddDetailMasterOpen] = useState(false);
+  const [addDetailMasterSubjectId, setAddDetailMasterSubjectId] = useState<
+    number | null
+  >(null);
+  const [addDetailMasterSubjectNumber, setAddDetailMasterSubjectNumber] =
+    useState("");
+  const [addDetailMasterDetails, setAddDetailMasterDetails] = useState<{
+    forSubject: number | null;
+    items: Detail[];
+  }>({ forSubject: null, items: [] });
+  const [addDetailMasterSelectedIndex, setAddDetailMasterSelectedIndex] =
+    useState<number | null>(null);
   const addDetailFormRef = useRef(addDetailForm);
   const updateAddDetailForm = useCallback(
     (patch: Partial<AddDetailFormState>) => {
@@ -266,6 +280,7 @@ export default function AggregatePage({
   }>({ for: null, items: [] });
   const pickedAddDetailRef = useRef<PickedAddDetail | null>(null);
   const detailLookupPromiseRef = useRef<Promise<void> | null>(null);
+  const addDetailMasterPickRequestRef = useRef(0);
   const [addingDetail, setAddingDetail] = useState(false);
   const [checking, setChecking] = useState(true);
   const [selected, setSelected] = useState<AggregateItem | null>(null);
@@ -361,6 +376,38 @@ export default function AggregatePage({
     },
     [project.id],
   );
+
+  useEffect(() => {
+    if (!addDetailPickerOpen || !addDetailMasterOpen) return;
+    const subjectId = addDetailMasterSubjectId;
+    let active = true;
+    setAddDetailMasterDetails({ forSubject: subjectId, items: [] });
+    setAddDetailMasterSelectedIndex(null);
+    if (subjectId !== null) {
+      void window.sekisan
+        .listProjectDetailsInUse(subjectId, project.id)
+        .then((items) => {
+          if (active)
+            setAddDetailMasterDetails({ forSubject: subjectId, items });
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "工事マスターを読み込めませんでした",
+          );
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [
+    addDetailMasterSubjectId,
+    addDetailMasterOpen,
+    addDetailPickerOpen,
+    project.id,
+  ]);
 
   const run = useCallback(async () => {
     const result = await window.sekisan.runAggregation(project.id);
@@ -577,11 +624,31 @@ export default function AggregatePage({
     const form = { ...EMPTY_ADD_SET_DETAIL_FORM, subjectId };
     addDetailFormRef.current = form;
     setAddDetailForm(form);
+    setAddDetailMasterOpen(false);
+    setAddDetailMasterSubjectId(subjectId);
+    setAddDetailMasterSubjectNumber(
+      subjectId === null ? "" : String(subjectId),
+    );
+    setAddDetailMasterDetails({ forSubject: subjectId, items: [] });
+    setAddDetailMasterSelectedIndex(null);
+    addDetailMasterPickRequestRef.current += 1;
     setPartNumberInput("");
     setNumberOptions({ for: null, items: [] });
     pickedAddDetailRef.current = null;
     setAddDetailPickerOpen(true);
   }, [selected, subjects]);
+
+  const openAddDetailMasterPicker = useCallback(() => {
+    const subjectId = addDetailFormRef.current.subjectId;
+    addDetailMasterPickRequestRef.current += 1;
+    setAddDetailMasterSubjectId(subjectId);
+    setAddDetailMasterSubjectNumber(
+      subjectId === null ? "" : String(subjectId),
+    );
+    setAddDetailMasterDetails({ forSubject: subjectId, items: [] });
+    setAddDetailMasterSelectedIndex(null);
+    setAddDetailMasterOpen(true);
+  }, []);
 
   const applyDetailNumber = useCallback(
     async (text: string) => {
@@ -666,6 +733,60 @@ export default function AggregatePage({
       setMessage(`${found.name} を呼び出しました`);
     },
     [project.id, subjects, updateAddDetailForm],
+  );
+
+  const applyMasterPick = useCallback(
+    async (picked: Detail) => {
+      const requestId = ++addDetailMasterPickRequestRef.current;
+      try {
+        const projectDetails = await window.sekisan.listDetails(
+          picked.subjectId,
+          project.id,
+        );
+        if (requestId !== addDetailMasterPickRequestRef.current) return;
+        const current = addDetailFormRef.current;
+        const nextForm: AddDetailFormState = {
+          ...current,
+          subjectId: picked.subjectId,
+          detailNumber: picked.detailNumber?.toFixed(2) ?? "",
+          materialCategory: picked.materialCategory,
+          partNumber: picked.partNumber ?? null,
+          partName: picked.partName,
+          name: picked.name,
+          descriptionUpper: picked.descriptionUpper,
+          descriptionLower: picked.descriptionLower,
+          unit: picked.unit,
+          remarksUpper: picked.remarksUpper,
+          remarksLower: picked.remarksLower,
+          estimateDisplay:
+            picked.estimateDisplay.trim() === ""
+              ? toHalfWidthName(picked.name.trim())
+              : picked.estimateDisplay,
+        };
+        addDetailFormRef.current = nextForm;
+        setAddDetailForm(nextForm);
+        setPartNumberInput(
+          nextForm.partNumber === null ? "" : String(nextForm.partNumber),
+        );
+        const detail = findProjectDetailForPick(
+          picked,
+          projectDetails,
+          project.id,
+        );
+        pickedAddDetailRef.current =
+          detail === null ? null : { detail, snapshot: nextForm };
+        setAddDetailMasterOpen(false);
+        setMessage(`${picked.name} を呼び出しました`);
+      } catch (error) {
+        if (requestId !== addDetailMasterPickRequestRef.current) return;
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "工事マスターを読み込めませんでした",
+        );
+      }
+    },
+    [project.id],
   );
 
   const submitAddDetailToSets = useCallback(async () => {
@@ -881,6 +1002,11 @@ export default function AggregatePage({
     !viewingLatestRun ||
     hasUnsavedEdits ||
     addingDetail;
+  const addDetailMasterRows =
+    addDetailMasterSubjectId !== null &&
+    addDetailMasterDetails.forSubject === addDetailMasterSubjectId
+      ? addDetailMasterDetails.items
+      : [];
 
   const lines = useMemo(
     () => buildLines(view.items, subjects),
@@ -1394,272 +1520,426 @@ export default function AggregatePage({
             <span>セットに明細を足す</span>
             <button
               type="button"
-              onClick={() => setAddDetailPickerOpen(false)}
+              onClick={() => {
+                addDetailMasterPickRequestRef.current += 1;
+                setAddDetailMasterOpen(false);
+                setAddDetailPickerOpen(false);
+              }}
               disabled={addingDetail}
             >
               ✕ 閉じる
             </button>
           </div>
-          <div className="aggregate-add-detail-table-wrap">
-            <table className="aggregate-add-detail-table">
-              <thead>
-                <tr>
-                  <th>部位ID</th>
-                  <th>区分</th>
-                  <th>科目</th>
-                  <th>明細ID</th>
-                  <th>部位名／名称</th>
-                  <th>摘要（上／下）</th>
-                  <th>単位</th>
-                  <th>備考（上／下）</th>
-                  <th>仕上・下地摘要</th>
-                  <th>掛け率</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="upper">
-                  <td rowSpan={2}>
-                    <PickInput
-                      className="part-number"
-                      entries={pickupPartEntries}
-                      halfWidth
-                      value={partNumberInput}
-                      title="部位ID。登録済みの番号を入れると部位名を表示します"
-                      onCommit={(text) => {
-                        const part = resolvePartNumberInput(
-                          pickupParts,
-                          text,
-                          "",
+          <div className="aggregate-add-detail-layout">
+            {addDetailMasterOpen && (
+              <div className="aggregate-add-detail-master">
+                <div className="aggregate-add-detail-master-controls">
+                  <div className="aggregate-add-detail-master-subject">
+                    <span>工種科目</span>
+                    <input
+                      className="num"
+                      aria-label="工種科目番号"
+                      value={addDetailMasterSubjectNumber}
+                      title="工種科目の番号を入れると、その科目の明細を出します"
+                      onChange={(event) => {
+                        addDetailMasterPickRequestRef.current += 1;
+                        const text = event.target.value;
+                        setAddDetailMasterSubjectNumber(text);
+                        const found = subjects.find(
+                          (subject) => String(subject.id) === text.trim(),
                         );
-                        setPartNumberInput(
-                          part.partNumber === null
-                            ? ""
-                            : String(part.partNumber),
-                        );
-                        updateAddDetailForm({
-                          partNumber: part.partNumber,
-                          partName: part.partName,
-                        });
+                        setAddDetailMasterSubjectId(found?.id ?? null);
                       }}
                     />
-                  </td>
-                  <td rowSpan={2}>
-                    <PickInput
-                      entries={materialEntries}
-                      halfWidth
-                      value={addDetailForm.materialCategory}
-                      title="区分。番号を入れると名称に変わります"
-                      onCommit={(text) =>
-                        updateAddDetailForm({
-                          materialCategory: resolveMasterName(
-                            materialCategories.map(({ id, name }) => ({
-                              id,
-                              name,
-                            })),
-                            text,
-                          ),
-                        })
-                      }
-                    />
-                  </td>
-                  <td rowSpan={2}>
-                    <PickInput
-                      className="subject"
-                      entries={subjectEntries}
-                      halfWidth
+                    <select
+                      aria-label="工種科目"
                       value={
-                        addDetailForm.subjectId === null
+                        addDetailMasterSubjectId === null
                           ? ""
-                          : String(addDetailForm.subjectId)
+                          : String(addDetailMasterSubjectId)
                       }
-                      title={
-                        subjects.find(
-                          (subject) => subject.id === addDetailForm.subjectId,
-                        )?.name ?? "工種科目のID"
-                      }
-                      onCommit={(text) => {
-                        const parsed = Number.parseInt(text.trim(), 10);
-                        const subjectId = Number.isNaN(parsed) ? null : parsed;
-                        updateAddDetailForm({ subjectId });
-                        void loadNumberOptions(subjectId);
-                      }}
-                    />
-                  </td>
-                  <td rowSpan={2}>
-                    <PickInput
-                      className="detail-number"
-                      popupColumns={DETAIL_PICK_COLUMNS}
-                      entries={
-                        numberOptions.for === addDetailForm.subjectId
-                          ? numberEntries
-                          : []
-                      }
-                      halfWidth
-                      commitOnBlur
-                      value={addDetailForm.detailNumber}
-                      title="明細IDを入れるとマスターの明細を呼び出します"
-                      onFocus={() =>
-                        void loadNumberOptions(addDetailForm.subjectId)
-                      }
-                      onCommit={(text, picked) => {
-                        if (
-                          picked !== true &&
-                          text.trim() === addDetailForm.detailNumber.trim()
-                        )
-                          return;
-                        const lookup = applyDetailNumber(text);
-                        detailLookupPromiseRef.current = lookup;
-                        void lookup.then(
-                          () => {
-                            if (detailLookupPromiseRef.current === lookup)
-                              detailLookupPromiseRef.current = null;
-                          },
-                          (error: unknown) => {
-                            if (detailLookupPromiseRef.current === lookup)
-                              detailLookupPromiseRef.current = null;
-                            setMessage(
-                              error instanceof Error
-                                ? error.message
-                                : "明細マスターを読み込めませんでした",
-                            );
-                          },
+                      title="一覧から選び直せます"
+                      onChange={(event) => {
+                        addDetailMasterPickRequestRef.current += 1;
+                        const id = Number.parseInt(event.target.value, 10);
+                        const subjectId = Number.isNaN(id) ? null : id;
+                        setAddDetailMasterSubjectId(subjectId);
+                        setAddDetailMasterSubjectNumber(
+                          subjectId === null ? "" : String(subjectId),
                         );
                       }}
-                    />
-                  </td>
-                  <td className="resolved-part">
-                    <input
-                      lang="ja"
-                      placeholder="部位名"
-                      value={addDetailForm.partName}
-                      onChange={(event) =>
-                        updateAddDetailForm({ partName: event.target.value })
-                      }
-                    />
-                  </td>
-                  <td>
-                    <input
-                      lang="ja"
-                      value={addDetailForm.descriptionUpper}
-                      onChange={(event) =>
-                        updateAddDetailForm({
-                          descriptionUpper: event.target.value,
-                        })
-                      }
-                    />
-                  </td>
-                  <td rowSpan={2}>
-                    <PickInput
-                      entries={unitEntries}
-                      halfWidth
-                      value={addDetailForm.unit}
-                      title="単位を入力するか、単位マスターから選びます"
-                      onCommit={(text) =>
-                        updateAddDetailForm({
-                          unit: resolveMasterName(units, text),
-                        })
-                      }
-                    />
-                  </td>
-                  <td>
-                    <input
-                      lang="ja"
-                      value={addDetailForm.remarksUpper}
-                      onChange={(event) =>
-                        updateAddDetailForm({
-                          remarksUpper: event.target.value,
-                        })
-                      }
-                    />
-                  </td>
-                  <td rowSpan={2}>
-                    <input
-                      value={addDetailForm.estimateDisplay}
-                      onChange={(event) =>
-                        updateAddDetailForm({
-                          estimateDisplay: event.target.value,
-                        })
-                      }
-                    />
-                  </td>
-                  <td rowSpan={2}>
-                    <input
-                      type="number"
-                      step="any"
-                      value={addDetailForm.coefficient}
-                      onChange={(event) =>
-                        updateAddDetailForm({
-                          coefficient: event.target.value,
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
-                <tr className="lower">
-                  <td>
-                    <input
-                      lang="ja"
-                      placeholder="名称（必須）"
-                      value={addDetailForm.name}
-                      onChange={(event) =>
-                        updateAddDetailForm({ name: event.target.value })
-                      }
-                      onBlur={() => {
-                        const current = addDetailFormRef.current;
-                        if (
-                          current.name.trim() !== "" &&
-                          current.estimateDisplay.trim() === ""
-                        ) {
-                          const next = {
-                            ...current,
-                            estimateDisplay: toHalfWidthName(
-                              current.name.trim(),
-                            ),
-                          };
-                          addDetailFormRef.current = next;
-                          setAddDetailForm(next);
-                        }
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      lang="ja"
-                      value={addDetailForm.descriptionLower}
-                      onChange={(event) =>
-                        updateAddDetailForm({
-                          descriptionLower: event.target.value,
-                        })
-                      }
-                    />
-                  </td>
-                  <td>
-                    <input
-                      lang="ja"
-                      value={addDetailForm.remarksLower}
-                      onChange={(event) =>
-                        updateAddDetailForm({
-                          remarksLower: event.target.value,
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                    >
+                      <option value="">（工種科目を選ぶ）</option>
+                      {subjects.map((subject) => (
+                        <option key={subject.id} value={subject.id}>
+                          {subject.id}：{subject.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="count">
+                      {addDetailMasterRows.length}件
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="aggregate-add-detail-master-close"
+                    onClick={() => {
+                      addDetailMasterPickRequestRef.current += 1;
+                      setAddDetailMasterOpen(false);
+                    }}
+                  >
+                    ✕ 閉じる
+                  </button>
+                </div>
+                <div className="aggregate-add-detail-master-scroll">
+                  <table className="aggregate-add-detail-master-table">
+                    <thead>
+                      <tr>
+                        <th>部位ID</th>
+                        <th>番号</th>
+                        <th>部位名／名称</th>
+                        <th>摘要（上／下）</th>
+                        <th>単位</th>
+                        <th>備考（上／下）</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {addDetailMasterRows.map((detail, index) => {
+                        const band = assemblyBandColor(detail.partNumber);
+                        const isSelected =
+                          addDetailMasterSelectedIndex === index;
+                        return (
+                          <tr
+                            key={`${detail.id}-${index}`}
+                            className={[
+                              band ? "banded" : "",
+                              isSelected ? "selected" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            style={band ? { backgroundColor: band } : undefined}
+                            aria-selected={isSelected}
+                            tabIndex={0}
+                            onFocus={() =>
+                              setAddDetailMasterSelectedIndex(index)
+                            }
+                            onClick={(event) => {
+                              setAddDetailMasterSelectedIndex(index);
+                              event.currentTarget.focus();
+                            }}
+                            onDoubleClick={() => void applyMasterPick(detail)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void applyMasterPick(detail);
+                              }
+                            }}
+                          >
+                            <td>{detail.partNumber ?? ""}</td>
+                            <td>{detail.detailNumber?.toFixed(2) ?? ""}</td>
+                            <td>
+                              <div className="upper">{detail.partName}</div>
+                              <div className="lower">{detail.name}</div>
+                            </td>
+                            <td>
+                              <div className="upper">
+                                {detail.descriptionUpper}
+                              </div>
+                              <div className="lower">
+                                {detail.descriptionLower}
+                              </div>
+                            </td>
+                            <td>{detail.unit}</td>
+                            <td>
+                              <div className="upper">{detail.remarksUpper}</div>
+                              <div className="lower">{detail.remarksLower}</div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="note">
+                  選んでダブルクリック（またはEnter）で、上の欄に入れます。直してから［登録して足す］で足します。
+                </p>
+              </div>
+            )}
+            <div className="aggregate-add-detail-form">
+              <div className="aggregate-add-detail-table-wrap">
+                <table className="aggregate-add-detail-table">
+                  <thead>
+                    <tr>
+                      <th>部位ID</th>
+                      <th>区分</th>
+                      <th>科目</th>
+                      <th>明細ID</th>
+                      <th>部位名／名称</th>
+                      <th>摘要（上／下）</th>
+                      <th>単位</th>
+                      <th>備考（上／下）</th>
+                      <th>仕上・下地摘要</th>
+                      <th>掛け率</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="upper">
+                      <td rowSpan={2}>
+                        <PickInput
+                          className="part-number"
+                          entries={pickupPartEntries}
+                          halfWidth
+                          value={partNumberInput}
+                          title="部位ID。登録済みの番号を入れると部位名を表示します"
+                          onCommit={(text) => {
+                            const part = resolvePartNumberInput(
+                              pickupParts,
+                              text,
+                              "",
+                            );
+                            setPartNumberInput(
+                              part.partNumber === null
+                                ? ""
+                                : String(part.partNumber),
+                            );
+                            updateAddDetailForm({
+                              partNumber: part.partNumber,
+                              partName: part.partName,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td rowSpan={2}>
+                        <PickInput
+                          entries={materialEntries}
+                          halfWidth
+                          value={addDetailForm.materialCategory}
+                          title="区分。番号を入れると名称に変わります"
+                          onCommit={(text) =>
+                            updateAddDetailForm({
+                              materialCategory: resolveMasterName(
+                                materialCategories.map(({ id, name }) => ({
+                                  id,
+                                  name,
+                                })),
+                                text,
+                              ),
+                            })
+                          }
+                        />
+                      </td>
+                      <td rowSpan={2}>
+                        <PickInput
+                          className="subject"
+                          entries={subjectEntries}
+                          halfWidth
+                          value={
+                            addDetailForm.subjectId === null
+                              ? ""
+                              : String(addDetailForm.subjectId)
+                          }
+                          title={
+                            subjects.find(
+                              (subject) =>
+                                subject.id === addDetailForm.subjectId,
+                            )?.name ?? "工種科目のID"
+                          }
+                          onCommit={(text) => {
+                            const parsed = Number.parseInt(text.trim(), 10);
+                            const subjectId = Number.isNaN(parsed)
+                              ? null
+                              : parsed;
+                            updateAddDetailForm({ subjectId });
+                            void loadNumberOptions(subjectId);
+                          }}
+                        />
+                      </td>
+                      <td rowSpan={2}>
+                        <PickInput
+                          className="detail-number"
+                          popupColumns={DETAIL_PICK_COLUMNS}
+                          entries={
+                            numberOptions.for === addDetailForm.subjectId
+                              ? numberEntries
+                              : []
+                          }
+                          halfWidth
+                          commitOnBlur
+                          value={addDetailForm.detailNumber}
+                          title="明細IDを入れるとマスターの明細を呼び出します"
+                          onFocus={() =>
+                            void loadNumberOptions(addDetailForm.subjectId)
+                          }
+                          onCommit={(text, picked) => {
+                            if (
+                              picked !== true &&
+                              text.trim() === addDetailForm.detailNumber.trim()
+                            )
+                              return;
+                            const lookup = applyDetailNumber(text);
+                            detailLookupPromiseRef.current = lookup;
+                            void lookup.then(
+                              () => {
+                                if (detailLookupPromiseRef.current === lookup)
+                                  detailLookupPromiseRef.current = null;
+                              },
+                              (error: unknown) => {
+                                if (detailLookupPromiseRef.current === lookup)
+                                  detailLookupPromiseRef.current = null;
+                                setMessage(
+                                  error instanceof Error
+                                    ? error.message
+                                    : "明細マスターを読み込めませんでした",
+                                );
+                              },
+                            );
+                          }}
+                        />
+                      </td>
+                      <td className="resolved-part">
+                        <input
+                          lang="ja"
+                          placeholder="部位名"
+                          value={addDetailForm.partName}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              partName: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          lang="ja"
+                          value={addDetailForm.descriptionUpper}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              descriptionUpper: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td rowSpan={2}>
+                        <PickInput
+                          entries={unitEntries}
+                          halfWidth
+                          value={addDetailForm.unit}
+                          title="単位を入力するか、単位マスターから選びます"
+                          onCommit={(text) =>
+                            updateAddDetailForm({
+                              unit: resolveMasterName(units, text),
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          lang="ja"
+                          value={addDetailForm.remarksUpper}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              remarksUpper: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td rowSpan={2}>
+                        <input
+                          value={addDetailForm.estimateDisplay}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              estimateDisplay: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td rowSpan={2}>
+                        <input
+                          type="number"
+                          step="any"
+                          value={addDetailForm.coefficient}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              coefficient: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                    </tr>
+                    <tr className="lower">
+                      <td>
+                        <input
+                          lang="ja"
+                          placeholder="名称（必須）"
+                          value={addDetailForm.name}
+                          onChange={(event) =>
+                            updateAddDetailForm({ name: event.target.value })
+                          }
+                          onBlur={() => {
+                            const current = addDetailFormRef.current;
+                            if (
+                              current.name.trim() !== "" &&
+                              current.estimateDisplay.trim() === ""
+                            ) {
+                              const next = {
+                                ...current,
+                                estimateDisplay: toHalfWidthName(
+                                  current.name.trim(),
+                                ),
+                              };
+                              addDetailFormRef.current = next;
+                              setAddDetailForm(next);
+                            }
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          lang="ja"
+                          value={addDetailForm.descriptionLower}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              descriptionLower: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          lang="ja"
+                          value={addDetailForm.remarksLower}
+                          onChange={(event) =>
+                            updateAddDetailForm({
+                              remarksLower: event.target.value,
+                            })
+                          }
+                        />
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="aggregate-add-detail-actions">
+                <button
+                  type="button"
+                  disabled={addingDetail}
+                  onClick={openAddDetailMasterPicker}
+                >
+                  工事マスターから選ぶ
+                </button>
+                <button
+                  type="button"
+                  disabled={addDetailDisabled}
+                  onClick={() => void submitAddDetailToSets()}
+                >
+                  登録して足す
+                </button>
+              </div>
+              <p className="note">
+                明細IDの欄でマスターの候補が出ます。候補に無いときは手で打つと、この工事の明細マスターに登録してから足します
+              </p>
+            </div>
           </div>
-          <div className="aggregate-add-detail-actions">
-            <button
-              type="button"
-              disabled={addDetailDisabled}
-              onClick={() => void submitAddDetailToSets()}
-            >
-              登録して足す
-            </button>
-          </div>
-          <p className="note">
-            明細IDの欄でマスターの候補が出ます。候補に無いときは手で打つと、この工事の明細マスターに登録してから足します
-          </p>
         </div>
       )}
 
