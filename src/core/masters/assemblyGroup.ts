@@ -57,3 +57,22 @@ export function groupAssembliesByHead(
   });
   return groups;
 }
+
+export function findGroupForReturn(
+  groups: AssemblyGroup[],
+  editedId: number | null,
+  ids: number[],
+): FinishAssembly[] | null {
+  const editedGroup =
+    editedId === null
+      ? undefined
+      : groups.find((group) =>
+          group.list.some((assembly) => assembly.id === editedId),
+        );
+  if (editedGroup) return editedGroup.list;
+  return (
+    groups.find((group) =>
+      group.list.some((assembly) => ids.includes(assembly.id)),
+    )?.list ?? null
+  );
+}

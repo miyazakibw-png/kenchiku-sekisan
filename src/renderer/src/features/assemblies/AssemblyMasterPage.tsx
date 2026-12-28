@@ -6,7 +6,10 @@ import type {
   Subject,
 } from "@shared/types";
 import { formatDetailNumber } from "@shared/detailNumber";
-import { groupAssembliesByHead } from "../../../../core/masters/assemblyGroup";
+import {
+  findGroupForReturn,
+  groupAssembliesByHead,
+} from "../../../../core/masters/assemblyGroup";
 import { UnitOptions } from "../../components/UnitInput";
 import PickInput, { type PickEntry } from "../../components/PickInput";
 import { resolveMasterName } from "@shared/masters";
@@ -158,6 +161,9 @@ export default function AssemblyMasterPage({
   );
   /** 先頭の通常明細が同じセットが複数あるときに、どれを開くか選ぶ一覧 */
   const [chooser, setChooser] = useState<FinishAssembly[]>([]);
+  const [chooserReturnIds, setChooserReturnIds] = useState<number[] | null>(
+    null,
+  );
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -221,6 +227,7 @@ export default function AssemblyMasterPage({
   // 科目を変えたら、セットを選ぶ画面は閉じる
   useEffect(() => {
     setChooser([]);
+    setChooserReturnIds(null);
   }, [subject]);
 
   const openPicker = useCallback(() => {
@@ -242,41 +249,45 @@ export default function AssemblyMasterPage({
   }, [pickerOpen, pickerScope, pickerSubjectId, projectId]);
 
   /** 明細マスターから内容を写し取る（参照ではなく複製なので以後は連動しない） */
-  const pickDetail = useCallback((detail: Detail) => {
-    const [draft] = toDraftItems([
-      {
-        id: null,
-        sourceDetailId: detail.id,
-        subjectId: detail.subjectId,
-        partNumber: detail.partNumber ?? null,
-        detailNumber: detail.detailNumber,
-        materialCategory: detail.materialCategory,
-        partName: detail.partName,
-        name: detail.name,
-        descriptionUpper: detail.descriptionUpper,
-        descriptionLower: detail.descriptionLower,
-        unit: detail.unit,
-        remarksUpper: detail.remarksUpper,
-        remarksLower: detail.remarksLower,
-        estimateDisplay: detail.estimateDisplay,
-        formula: "",
-        coefficient: 1,
-      },
-    ]);
-    setEditor((prev) =>
-      prev === null
-        ? {
-            id: null,
-            setPartNumber: null,
-            setPartName: "",
-            setPartInput: "",
-            note: "",
-            items: [draft],
-          }
-        : { ...prev, items: addItem(prev.items, draft) },
-    );
-    setToast(`「${detail.partName} / ${detail.name}」を足しました`);
-  }, []);
+  const pickDetail = useCallback(
+    (detail: Detail) => {
+      const [draft] = toDraftItems([
+        {
+          id: null,
+          sourceDetailId: detail.id,
+          subjectId: detail.subjectId,
+          partNumber: detail.partNumber ?? null,
+          detailNumber: detail.detailNumber,
+          materialCategory: detail.materialCategory,
+          partName: detail.partName,
+          name: detail.name,
+          descriptionUpper: detail.descriptionUpper,
+          descriptionLower: detail.descriptionLower,
+          unit: detail.unit,
+          remarksUpper: detail.remarksUpper,
+          remarksLower: detail.remarksLower,
+          estimateDisplay: detail.estimateDisplay,
+          formula: "",
+          coefficient: 1,
+        },
+      ]);
+      if (editor === null) setChooserReturnIds(null);
+      setEditor((prev) =>
+        prev === null
+          ? {
+              id: null,
+              setPartNumber: null,
+              setPartName: "",
+              setPartInput: "",
+              note: "",
+              items: [draft],
+            }
+          : { ...prev, items: addItem(prev.items, draft) },
+      );
+      setToast(`「${detail.partName} / ${detail.name}」を足しました`);
+    },
+    [editor],
+  );
 
   const save = useCallback(
     async (quiet = false) => {
@@ -383,6 +394,42 @@ export default function AssemblyMasterPage({
     [isDirty, markSaved, save],
   );
 
+  const returnToChooser = useCallback(async () => {
+    if (editor === null || chooserReturnIds === null) return;
+    const editedId = editor.id;
+    const ids = chooserReturnIds;
+    if (isDirty()) await save(true);
+    const list = await reload();
+    const nextGroups = groupAssembliesByHead(
+      sortAssemblies(
+        filterBySubject(list, subject?.id ?? null),
+        subjectOrderById,
+        options.units,
+        options.materialCategories,
+      ),
+    );
+    const group = findGroupForReturn(nextGroups, editedId, ids);
+    setEditor(null);
+    markSaved(null);
+    if (group) {
+      setChooser(group);
+    } else {
+      setChooser([]);
+      setChooserReturnIds(null);
+    }
+  }, [
+    chooserReturnIds,
+    editor,
+    isDirty,
+    markSaved,
+    options.materialCategories,
+    options.units,
+    reload,
+    save,
+    subject,
+    subjectOrderById,
+  ]);
+
   /** 工事専用のセットを共通の仕上明細セットマスターへ写す（元のセットは残る） */
   const promote = useCallback(async () => {
     if (editor === null || editor.id === null) return;
@@ -472,7 +519,10 @@ export default function AssemblyMasterPage({
           )}
           <button
             type="button"
-            onClick={() => void openPicker()}
+            onClick={() => {
+              setChooserReturnIds(null);
+              void openPicker();
+            }}
             disabled={!subject}
           >
             ➕ 新規セット（明細マスターから）
@@ -514,8 +564,13 @@ export default function AssemblyMasterPage({
                 const band = assemblyBandColor(head.partNumber);
                 // 同じ行のセットが複数あるときだけ、中身を見て選ぶ
                 const open = (): void => {
-                  if (group.list.length === 1) void openEditor(assembly);
-                  else setChooser(group.list);
+                  if (group.list.length === 1) {
+                    setChooserReturnIds(null);
+                    void openEditor(assembly);
+                  } else {
+                    setChooserReturnIds(null);
+                    setChooser(group.list);
+                  }
                 };
                 return (
                   <tbody
@@ -897,6 +952,15 @@ export default function AssemblyMasterPage({
               >
                 ➕ 空行を追加
               </button>
+              {chooserReturnIds !== null && chooserReturnIds.length > 0 && (
+                <button
+                  type="button"
+                  title="セット明細を選ぶ画面に戻ります（直した内容は保存します）"
+                  onClick={() => void returnToChooser()}
+                >
+                  ← 選ぶ画面に戻る
+                </button>
+              )}
               {projectId === null && editor.id !== null && (
                 <button type="button" onClick={requestDelete}>
                   🗑 このセットを削除
@@ -912,13 +976,22 @@ export default function AssemblyMasterPage({
                   共通に写す
                 </button>
               )}
-              <button type="button" onClick={() => setEditor(null)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setChooserReturnIds(null);
+                  setEditor(null);
+                }}
+              >
                 閉じる
               </button>
               <button
                 type="button"
                 className="primary"
-                onClick={() => void save()}
+                onClick={() => {
+                  setChooserReturnIds(null);
+                  void save();
+                }}
               >
                 💾 保存
               </button>
@@ -966,6 +1039,9 @@ export default function AssemblyMasterPage({
                         ? null
                         : assemblyBandColor(headItem(assembly)?.partNumber);
                     const open = (): void => {
+                      setChooserReturnIds(
+                        chooser.map((chooserAssembly) => chooserAssembly.id),
+                      );
                       setChooser([]);
                       void openEditor(assembly);
                     };

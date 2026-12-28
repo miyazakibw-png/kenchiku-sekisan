@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AssemblyItem, FinishAssembly } from "../../src/shared/types";
 import { createEmptyItem } from "../../src/renderer/src/features/assemblies/assemblyEditor";
 import {
+  findGroupForReturn,
   groupAssembliesByHead,
   hideBasicDuplicates,
 } from "../../src/core/masters/assemblyGroup";
@@ -41,6 +42,42 @@ describe("呼出画面のセットまとめ", () => {
     expect(groups.length).toBe(2);
     expect(groups[0].list.map((a) => a.id)).toEqual([1, 2]);
     expect(groups[1].list.map((a) => a.id)).toEqual([3]);
+  });
+
+  it("戻るときは編集中のセットが含まれるグループを優先する", () => {
+    const groups = [
+      {
+        key: "head-1",
+        list: [assembly(1, ["壁仕上"]), assembly(2, ["壁仕上"])],
+      },
+      { key: "head-3", list: [assembly(3, ["天井仕上"])] },
+    ];
+
+    expect(findGroupForReturn(groups, 3, [1])).toBe(groups[1].list);
+  });
+
+  it("編集中のセットが見つからないときは選んでいたIDの最初のグループへ戻る", () => {
+    const groups = [
+      {
+        key: "head-1",
+        list: [assembly(1, ["壁仕上"]), assembly(2, ["壁仕上"])],
+      },
+      { key: "head-3", list: [assembly(3, ["天井仕上"])] },
+    ];
+
+    expect(findGroupForReturn(groups, 4, [3, 2])).toBe(groups[0].list);
+  });
+
+  it("戻り先に該当するグループが無ければnullを返す", () => {
+    const groups = [{ key: "head-1", list: [assembly(1, ["壁仕上"])] }];
+
+    expect(findGroupForReturn(groups, 2, [3])).toBeNull();
+  });
+
+  it("セットが1件だけのグループも戻り先として返す", () => {
+    const group = { key: "head-1", list: [assembly(1, ["壁仕上"])] };
+
+    expect(findGroupForReturn([group], null, [1])).toBe(group.list);
   });
 
   it("基準と工事は同じ1行目でも分けて出す", () => {
