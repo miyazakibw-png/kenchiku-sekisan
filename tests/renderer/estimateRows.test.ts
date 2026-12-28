@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { EstimateRowDraft } from "../../src/shared/types";
 import {
   buildEstimateColumns,
+  buildEstimateTabs,
   copyRowsInto,
   duplicateRoomFlags,
   emptyRow,
+  estimateTabKey,
   insertRow,
   isPrintableSheetRow,
   moveRow,
@@ -15,6 +17,7 @@ import {
   subtotalRow,
   subtotalSums,
   updateRow,
+  visibleEstimateRows,
   withInitialRows,
 } from "../../src/renderer/src/features/estimate/estimateRows";
 import { buildPastePreview } from "../../src/renderer/src/features/grid/gridClipboard";
@@ -82,6 +85,116 @@ describe("部位Ⅰ・部位Ⅱの引き継ぎ", () => {
       "地上階",
       "地上階",
     ]);
+  });
+});
+
+describe("部位別入力表の部位タブ", () => {
+  const rows = [
+    row({
+      part1: "外部",
+      part2: "とりこわし",
+      part3: "外階段躯体・本体",
+    }),
+    row({ part3: "外階段解体" }),
+    row({ part2: "外階段解体部", part3: "外壁" }),
+    row({
+      part1: "内部",
+      part2: "外階段解体部",
+      part3: "2,3階廊下",
+    }),
+    row({ part3: "発生材処理" }),
+    subtotalRow(),
+    row({ part1: "撤去", part2: "撤去", part3: "建具撤去" }),
+    row({ part1: "改修", part2: "改修", part3: "建具改修" }),
+    row({ part1: "内部", part3: "建具改修" }),
+    row({ part1: "撤去", part2: "撤去", part3: "外壁撤去" }),
+    subtotalRow(),
+  ];
+  const inherited = resolveInherited(rows);
+
+  it("継承後の部位Ⅰ＋部位Ⅱを初出順に並べ、重複はまとめる", () => {
+    expect(buildEstimateTabs(rows, inherited)).toEqual([
+      { key: "外部\u0000とりこわし", label: "外部：とりこわし" },
+      { key: "外部\u0000外階段解体部", label: "外部：外階段解体部" },
+      { key: "内部\u0000外階段解体部", label: "内部：外階段解体部" },
+      { key: "撤去\u0000撤去", label: "撤去：撤去" },
+      { key: "改修\u0000改修", label: "改修：改修" },
+      { key: "内部\u0000改修", label: "内部：改修" },
+    ]);
+  });
+
+  it("タブキーは部位Ⅰ・部位Ⅱの前後の空白を取り除く", () => {
+    expect(estimateTabKey({ part1: " 内部 ", part2: " 改修 " })).toBe(
+      "内部\u0000改修",
+    );
+  });
+
+  it("1つのキーでは該当行と直下の小計だけを表示する", () => {
+    expect(
+      visibleEstimateRows(rows, inherited, ["内部\u0000外階段解体部"]),
+    ).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("複数キーの行とそれぞれ直下の小計を表示する", () => {
+    expect(
+      visibleEstimateRows(rows, inherited, [
+        "内部\u0000外階段解体部",
+        "撤去\u0000撤去",
+      ]),
+    ).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it("先頭の小計や隠れた行の後ろの小計は隠し、連続する小計は表示する", () => {
+    const subtotalRows = [
+      subtotalRow(),
+      row({ part1: "外部", part2: "解体" }),
+      subtotalRow(),
+      subtotalRow(),
+      row({ part1: "内部", part2: "改修" }),
+      subtotalRow(),
+    ];
+    expect(
+      visibleEstimateRows(subtotalRows, resolveInherited(subtotalRows), [
+        "外部\u0000解体",
+      ]),
+    ).toEqual([false, true, true, true, false, false]);
+  });
+
+  it("部位が両方空の行があると部位なしタブを作る", () => {
+    const emptyPartRows = [row({ part1: " ", part2: "" })];
+    expect(
+      buildEstimateTabs(emptyPartRows, resolveInherited(emptyPartRows)),
+    ).toEqual([{ key: "\u0000", label: "（部位なし）" }]);
+  });
+
+  it("全体では小計行も含め全行を表示する", () => {
+    expect(visibleEstimateRows(rows, inherited, [])).toEqual(
+      rows.map(() => true),
+    );
   });
 });
 

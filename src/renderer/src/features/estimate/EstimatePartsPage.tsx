@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type {
   EstimateRow,
   EstimateRowCheck,
@@ -13,9 +14,11 @@ import MasterCodeInput, {
 import { buildPastePreview } from "../grid/gridClipboard";
 import {
   buildEstimateColumns,
+  buildEstimateTabs,
   copyRowsInto,
   duplicateRoomFlags,
   emptyRow,
+  estimateTabKey,
   formatNumber,
   hasRowInput,
   insertRow,
@@ -28,6 +31,7 @@ import {
   subtotalSums,
   toDrafts,
   updateRow,
+  visibleEstimateRows,
   withInitialRows,
 } from "./estimateRows";
 import RoomSheetPage from "./RoomSheetPage";
@@ -128,6 +132,7 @@ export default function EstimatePartsPage({
   const scrollRef = useRef(0);
   const restoreScrollRef = useRef(false);
   const [rows, setRows] = useState<EstimateRowDraft[]>([]);
+  const [activeTabs, setActiveTabs] = useState<string[]>([]);
   const [selected, setSelected] = useState(0);
   /** 複数行選択の終わり（Shift+クリックで広げる） */
   const [selectedEnd, setSelectedEnd] = useState(0);
@@ -154,6 +159,71 @@ export default function EstimatePartsPage({
     [options.formworkCategories],
   );
   const inherited = useMemo(() => resolveInherited(rows), [rows]);
+  const estimateTabs = useMemo(
+    () => buildEstimateTabs(rows, inherited),
+    [inherited, rows],
+  );
+  const visibleRows = useMemo(
+    () => visibleEstimateRows(rows, inherited, activeTabs),
+    [activeTabs, inherited, rows],
+  );
+  const activeTabsRef = useRef(activeTabs);
+  activeTabsRef.current = activeTabs;
+  const tabSelectionRevisionRef = useRef(0);
+  const estimateTabsRef = useRef(estimateTabs);
+  estimateTabsRef.current = estimateTabs;
+  const activeTabsBeforePrintRef = useRef<string[] | null>(null);
+  useEffect(() => {
+    const selectedTabs = estimateTabs.filter((tab) =>
+      activeTabs.includes(tab.key),
+    );
+    const normalized = selectedTabs.map((tab) => tab.key);
+    if (
+      normalized.length !== activeTabs.length ||
+      normalized.some((key, index) => key !== activeTabs[index])
+    )
+      setActiveTabs(normalized);
+  }, [activeTabs, estimateTabs]);
+  useEffect(() => {
+    const beforePrint = (): void => {
+      if (activeTabsBeforePrintRef.current !== null) return;
+      const currentTabs = activeTabsRef.current;
+      activeTabsBeforePrintRef.current = [...currentTabs];
+      if (currentTabs.length > 0) flushSync(() => setActiveTabs([]));
+    };
+    const afterPrint = (): void => {
+      const previous = activeTabsBeforePrintRef.current;
+      if (previous === null) return;
+      activeTabsBeforePrintRef.current = null;
+      const restored = estimateTabsRef.current
+        .filter((tab) => previous.includes(tab.key))
+        .map((tab) => tab.key);
+      if (restored.length > 0) flushSync(() => setActiveTabs(restored));
+    };
+    window.addEventListener("beforeprint", beforePrint);
+    window.addEventListener("afterprint", afterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", beforePrint);
+      window.removeEventListener("afterprint", afterPrint);
+    };
+  }, []);
+  const visibleNeighbor = useCallback(
+    (index: number, direction: -1 | 1): number | null => {
+      if (activeTabs.length === 0) {
+        const target = index + direction;
+        return target >= 0 && target < rows.length ? target : null;
+      }
+      for (
+        let target = index + direction;
+        target >= 0 && target < rows.length;
+        target += direction
+      ) {
+        if (visibleRows[target]) return target;
+      }
+      return null;
+    },
+    [activeTabs.length, rows.length, visibleRows],
+  );
   /** 同じ部屋名（部位Ⅰ＋部位Ⅱ＋部位Ⅲ）が重なっている行 */
   const duplicated = useMemo(() => duplicateRoomFlags(rows), [rows]);
   /** チェック列（1部位＝名称＋数量の2列）。各行の計算書から拾う */
@@ -274,13 +344,46 @@ export default function EstimatePartsPage({
   }, [rows]);
 
   /** 直したときは1つ前の内容を履歴へ積む（↶戻る・↷進む用） */
-  const editRows = useCallback((next: EstimateRowDraft[]): void => {
-    pastRef.current = [...pastRef.current.slice(-99), rowsRef.current];
-    futureRef.current = [];
-    setHistoryTick((tick) => tick + 1);
-    rowsRef.current = next;
-    setRows(next);
-  }, []);
+  const editRows = useCallback(
+    (next: EstimateRowDraft[]): void => {
+      const previous = rowsRef.current;
+      if (activeTabs.length > 0) {
+        const beforeVisible = visibleEstimateRows(
+          previous,
+          resolveInherited(previous),
+          activeTabs,
+        );
+        const previousVisibility = new Map<EstimateRowDraft, boolean>();
+        previous.forEach((row, index) =>
+          previousVisibility.set(row, beforeVisible[index]),
+        );
+        const nextInherited = resolveInherited(next);
+        const addedKeys = [
+          ...new Set(
+            next.flatMap((row, index) => {
+              if (row.rowType === "subtotal") return [];
+              const wasVisible = previousVisibility.get(row);
+              if (wasVisible === false) return [];
+              return [estimateTabKey(nextInherited[index])];
+            }),
+          ),
+        ];
+        if (addedKeys.length > 0) {
+          setActiveTabs((current) => {
+            if (current.length === 0) return current;
+            const additions = addedKeys.filter((key) => !current.includes(key));
+            return additions.length > 0 ? [...current, ...additions] : current;
+          });
+        }
+      }
+      pastRef.current = [...pastRef.current.slice(-99), previous];
+      futureRef.current = [];
+      setHistoryTick((tick) => tick + 1);
+      rowsRef.current = next;
+      setRows(next);
+    },
+    [activeTabs],
+  );
 
   const canUndo = useMemo(
     () => historyTick >= 0 && pastRef.current.length > 0,
@@ -342,19 +445,29 @@ export default function EstimatePartsPage({
 
   /** 行コピー（Shift+クリックで選んだ範囲、無ければカーソルの1行） */
   const copyRows = useCallback(() => {
-    const copied = rows.slice(selectionStart, selectionEnd + 1);
+    const copied =
+      activeTabs.length === 0
+        ? rows.slice(selectionStart, selectionEnd + 1)
+        : rows.filter(
+            (_row, index) =>
+              index >= selectionStart &&
+              index <= selectionEnd &&
+              visibleRows[index],
+          );
     if (copied.length === 0) return;
     setClipboard(copied);
     setMessage(
       `⧉ ${copied.length} 行をコピーしました（貼り付けたい行にカーソルを置いて「上書貼付」「挿入貼付」「追加貼付」）`,
     );
-  }, [rows, selectionEnd, selectionStart]);
+  }, [activeTabs.length, rows, selectionEnd, selectionStart, visibleRows]);
 
   /** 貼付はその場で保存して、計算書の中身まで複製する */
   const pasteRows = useCallback(
     async (mode: "over" | "insert" | "append") => {
       const copied = clipboard;
       if (copied.length === 0) return;
+      const selectionRevision = tabSelectionRevisionRef.current;
+      const activeTabsBeforePaste = activeTabs;
       const at =
         mode === "over"
           ? selectionStart
@@ -388,9 +501,37 @@ export default function EstimatePartsPage({
         mergedRows.length > 0
           ? `${copied.length} 行を上書きしました（入力のある${mergedRows.length}行は入力を残して計算書の中身だけ複製）`
           : `${copied.length} 行を${where}しました（計算書の中身も複製）`;
+      const nextInherited =
+        activeTabs.length === 0 ? [] : resolveInherited(next);
+      const addedTabKeys =
+        activeTabs.length === 0
+          ? []
+          : [
+              ...new Set(
+                next
+                  .slice(at, Math.min(at + copied.length, next.length))
+                  .flatMap((row, offset) =>
+                    row.rowType === "subtotal"
+                      ? []
+                      : [estimateTabKey(nextInherited[at + offset])],
+                  ),
+              ),
+            ];
       await saveRows(next, message);
+      if (
+        addedTabKeys.length > 0 &&
+        tabSelectionRevisionRef.current === selectionRevision
+      ) {
+        setActiveTabs((current) => {
+          const selected = current.length > 0 ? current : activeTabsBeforePaste;
+          const additions = addedTabKeys.filter(
+            (key) => !selected.includes(key),
+          );
+          return additions.length > 0 ? [...selected, ...additions] : selected;
+        });
+      }
     },
-    [clipboard, rows, saveRows, selectionStart],
+    [activeTabs, clipboard, rows, saveRows, selectionStart],
   );
 
   /** Excelの表をそのまま貼り付ける（選択行の部位Ⅰ列から取り込む） */
@@ -417,6 +558,43 @@ export default function EstimatePartsPage({
       `${copied.length} 行を控えました（挿入貼付・追加貼付で入ります）`,
     );
   }, []);
+
+  const selectEstimateTab = (key: string, toggle: boolean): void => {
+    tabSelectionRevisionRef.current += 1;
+    const selectedKeys = toggle
+      ? activeTabs.includes(key)
+        ? activeTabs.filter((activeKey) => activeKey !== key)
+        : [...activeTabs, key]
+      : [key];
+    const nextActiveTabs = estimateTabs
+      .filter((tab) => selectedKeys.includes(tab.key))
+      .map((tab) => tab.key);
+    setActiveTabs(nextActiveTabs);
+    const nextVisible = visibleEstimateRows(rows, inherited, nextActiveTabs);
+    if (!nextVisible[selected]) {
+      const firstVisible = nextVisible.findIndex(Boolean);
+      if (firstVisible >= 0) {
+        setSelected(firstVisible);
+        setSelectedEnd(firstVisible);
+      }
+    }
+  };
+
+  const moveSelectedRow = (direction: -1 | 1): void => {
+    if (activeTabs.length === 0) {
+      editRows(moveRow(rows, selected, selected + direction));
+      setSelected(
+        direction < 0
+          ? Math.max(selected - 1, 0)
+          : Math.min(selected + 1, rows.length - 1),
+      );
+      return;
+    }
+    const target = visibleNeighbor(selected, direction);
+    if (target === null) return;
+    editRows(moveRow(rows, selected, target));
+    setSelected(target);
+  };
 
   // 計算書から戻ったときは、開く前に見ていた位置へ戻す（下の方の部屋でも探し直さずに済む）
   useEffect(() => {
@@ -751,19 +929,19 @@ export default function EstimatePartsPage({
           </button>
           <button
             type="button"
-            onClick={() => {
-              editRows(moveRow(rows, selected, selected - 1));
-              setSelected(Math.max(selected - 1, 0));
-            }}
+            disabled={
+              activeTabs.length > 0 && visibleNeighbor(selected, -1) === null
+            }
+            onClick={() => moveSelectedRow(-1)}
           >
             ↑ 上へ
           </button>
           <button
             type="button"
-            onClick={() => {
-              editRows(moveRow(rows, selected, selected + 1));
-              setSelected(Math.min(selected + 1, rows.length - 1));
-            }}
+            disabled={
+              activeTabs.length > 0 && visibleNeighbor(selected, 1) === null
+            }
+            onClick={() => moveSelectedRow(1)}
           >
             ↓ 下へ
           </button>
@@ -834,6 +1012,34 @@ export default function EstimatePartsPage({
             だけを表示します（計算書の作成後に反映）。「倍率なし」は倍率をかける前の計算書そのままの数量です。
           </span>
         </div>
+        <div className="estimate-part-tabs" role="tablist">
+          <button
+            type="button"
+            className={activeTabs.length === 0 ? "active" : undefined}
+            title="全ての行を表示します"
+            aria-pressed={activeTabs.length === 0}
+            onClick={() => {
+              tabSelectionRevisionRef.current += 1;
+              setActiveTabs([]);
+            }}
+          >
+            全体
+          </button>
+          {estimateTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={activeTabs.includes(tab.key) ? "active" : undefined}
+              title="この部位Ⅰ＋部位Ⅱの行だけを表示します（表示だけ。計算・集計・印刷は変わりません）。Ctrlを押しながら押すと複数選べます"
+              aria-pressed={activeTabs.includes(tab.key)}
+              onClick={(event) =>
+                selectEstimateTab(tab.key, event.ctrlKey || event.metaKey)
+              }
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {others && (
@@ -884,8 +1090,11 @@ export default function EstimatePartsPage({
         </thead>
         <tbody>
           {rows.map((row, index) => {
+            if (!visibleRows[index]) return null;
             const shown = inherited[index];
             const isSubtotal = row.rowType === "subtotal";
+            const previousVisible = visibleNeighbor(index, -1);
+            const nextVisible = visibleNeighbor(index, 1);
             return (
               <tr
                 key={row.id ?? `new-${index}`}
@@ -937,12 +1146,13 @@ export default function EstimatePartsPage({
                       <button
                         type="button"
                         title="この行を1つ上へ"
-                        disabled={index === 0}
+                        disabled={previousVisible === null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          editRows(moveRow(rows, index, index - 1));
-                          setSelected(index - 1);
-                          setSelectedEnd(index - 1);
+                          if (previousVisible === null) return;
+                          editRows(moveRow(rows, index, previousVisible));
+                          setSelected(previousVisible);
+                          setSelectedEnd(previousVisible);
                         }}
                       >
                         ↑
@@ -950,12 +1160,13 @@ export default function EstimatePartsPage({
                       <button
                         type="button"
                         title="この行を1つ下へ"
-                        disabled={index === rows.length - 1}
+                        disabled={nextVisible === null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          editRows(moveRow(rows, index, index + 1));
-                          setSelected(index + 1);
-                          setSelectedEnd(index + 1);
+                          if (nextVisible === null) return;
+                          editRows(moveRow(rows, index, nextVisible));
+                          setSelected(nextVisible);
+                          setSelectedEnd(nextVisible);
                         }}
                       >
                         ↓

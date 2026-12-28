@@ -139,9 +139,7 @@ export function parseMultiplier(text: string): {
  * 部位Ⅰ・部位Ⅱ・型枠は未入力なら入力のある上の行を引き継ぐ。
  * 小計行は部位の区切りには使わず、直前の値をそのまま持ち越す。
  */
-export function resolveInherited(
-  rows: EstimateRowDraft[],
-): {
+export function resolveInherited(rows: EstimateRowDraft[]): {
   part1: string;
   part2: string;
   part2Split: number;
@@ -165,6 +163,46 @@ export function resolveInherited(
       formwork,
     };
   });
+}
+
+export function estimateTabKey(inh: { part1: string; part2: string }): string {
+  return `${inh.part1.trim()}\u0000${inh.part2.trim()}`;
+}
+
+export function buildEstimateTabs(
+  rows: readonly EstimateRowDraft[],
+  inherited: readonly { part1: string; part2: string }[],
+): { key: string; label: string }[] {
+  const tabs = new Map<string, string>();
+  rows.forEach((row, index) => {
+    if (row.rowType === "subtotal") return;
+    const part1 = inherited[index].part1.trim();
+    const part2 = inherited[index].part2.trim();
+    const key = estimateTabKey({ part1, part2 });
+    if (tabs.has(key)) return;
+    tabs.set(
+      key,
+      part1 && part2 ? `${part1}：${part2}` : part1 || part2 || "（部位なし）",
+    );
+  });
+  return [...tabs].map(([key, label]) => ({ key, label }));
+}
+
+export function visibleEstimateRows(
+  rows: readonly EstimateRowDraft[],
+  inherited: readonly { part1: string; part2: string }[],
+  activeKeys: readonly string[],
+): boolean[] {
+  if (activeKeys.length === 0) return rows.map(() => true);
+  const active = new Set(activeKeys);
+  const visible: boolean[] = [];
+  rows.forEach((row, index) => {
+    visible[index] =
+      row.rowType === "subtotal"
+        ? index > 0 && visible[index - 1] === true
+        : active.has(estimateTabKey(inherited[index]));
+  });
+  return visible;
 }
 
 /**
@@ -322,11 +360,7 @@ export function overwriteRowsInto(
       copySourceId: source.id ?? source.copySourceId ?? null,
     };
   });
-  return [
-    ...rows.slice(0, at),
-    ...pasted,
-    ...rows.slice(at + pasted.length),
-  ];
+  return [...rows.slice(0, at), ...pasted, ...rows.slice(at + pasted.length)];
 }
 
 /** Excelからの貼り付け・コピーで扱う列（画面の列順と同じ） */

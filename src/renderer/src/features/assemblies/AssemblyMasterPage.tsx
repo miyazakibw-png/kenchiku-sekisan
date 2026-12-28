@@ -952,6 +952,12 @@ export default function AssemblyMasterPage({
               >
                 ➕ 空行を追加
               </button>
+              {projectId === null && editor.id !== null && (
+                <button type="button" onClick={requestDelete}>
+                  🗑 このセットを削除
+                </button>
+              )}
+              <span className="spacer" />
               {chooserReturnIds !== null && chooserReturnIds.length > 0 && (
                 <button
                   type="button"
@@ -961,12 +967,6 @@ export default function AssemblyMasterPage({
                   ← 選ぶ画面に戻る
                 </button>
               )}
-              {projectId === null && editor.id !== null && (
-                <button type="button" onClick={requestDelete}>
-                  🗑 このセットを削除
-                </button>
-              )}
-              <span className="spacer" />
               {projectId !== null && editor.id !== null && (
                 <button
                   type="button"

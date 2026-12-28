@@ -58,6 +58,32 @@
   color: #6b7280;
 }
 
+.estimate-page .estimate-part-tabs {
+  display: flex;
+  flex: 0 0 22px;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.estimate-page .estimate-part-tabs button {
+  flex: 0 0 auto;
+  border: 1px solid #cbd5e1;
+  border-bottom: 2px solid transparent;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.estimate-page .estimate-part-tabs button.active {
+  border-bottom-color: #1d4ed8;
+  font-weight: 700;
+}
+
 table.estimate {
   border-collapse: collapse;
   margin: 8px;
@@ -277,6 +303,10 @@ table.estimate tr.subtotal.selected {
 }
 
 @media print {
+  .estimate-page .estimate-part-tabs {
+    display: none;
+  }
+
   .estimate-page > table:last-child,
   .estimate-page > p.hint:last-child {
     margin-bottom: 0;
@@ -285,9 +315,7 @@ table.estimate tr.subtotal.selected {
 
 @media screen {
   :root[data-estimate-row-lower] table.estimate {
-    --estimate-parts-action-size: calc(
-      25px + var(--estimate-parts-row-delta)
-    );
+    --estimate-parts-action-size: calc(25px + var(--estimate-parts-row-delta));
   }
 
   :root[data-estimate-row-lower] table.estimate tbody td {
@@ -305,7 +333,9 @@ table.estimate tr.subtotal.selected {
   }
 
   :root[data-estimate-row-lower]
-    table.estimate tbody td
+    table.estimate
+    tbody
+    td
     input:not([type="checkbox"]) {
     height: var(--estimate-parts-action-size);
     max-height: var(--estimate-parts-action-size);
